@@ -1,36 +1,50 @@
 #include <string.h>
 
-
-#include "esp_system.h"
-#include "esp_event.h"
+#include "sdkconfig.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+
+#include "esp_err.h"
+#include "esp_event.h"
 #include "esp_log.h"
-#include "esp_phy_init.h" // for get_phy_version_str
 #include "esp_netif.h"
+#include "esp_phy_init.h"
+#include "esp_system.h"
+#include "nvs_flash.h"
 
 #include "hardware.h"
 #include "mac.h"
-
-static const char* TAG = "main";
-
-#ifndef CONFIG_IDF_TARGET_ESP32
-#error "This uses low-level hardware peripherals and hardcoded addresses, it is only tested on the plain ESP32 for now"
+#if CONFIG_OPENMAC_COEX_BLE_SELF_TEST
+#include "coex_ble_test.h"
 #endif
 
-#if (!(ESP_IDF_VERSION_MAJOR == 5 && ESP_IDF_VERSION_MINOR == 0 && ESP_IDF_VERSION_PATCH == 1))
-#error "This project currently still uses the proprietary wifi library for initialization, this was only tested with ESP-IDF v5.0.1"
+#if !(defined(CONFIG_IDF_TARGET_ESP32) || defined(CONFIG_IDF_TARGET_ESP32S3))
+#error "Unsupported target: only esp32 and esp32s3 are supported"
 #endif
+
+static const char *TAG = "main";
 
 void app_main(void) {
-	const char* actual_version_string = get_phy_version_str();
-	const char* expected_version_string = "4670,719f9f6,Feb 18 2021,17:07:07";
-	if (strcmp(expected_version_string, actual_version_string) != 0) {
-		ESP_LOGE(TAG, "get_phy_version_str() wrong: is '%s' but should be '%s'", actual_version_string, expected_version_string);
-		abort();
-	}
+    esp_err_t ret = nvs_flash_init();
+    if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        ESP_LOGW(TAG, "erasing NVS flash partition (err=0x%x)", ret);
+        ESP_ERROR_CHECK(nvs_flash_erase());
+        ret = nvs_flash_init();
+    }
+    ESP_ERROR_CHECK(ret);
 
-	esp_netif_init();
-	// Low priority numbers denote low priority tasks.
-	xTaskCreatePinnedToCore(&wifi_hardware_task, "wifi_hardware", 4096, NULL, /*prio*/ 23, NULL, /*core*/ 0);
-	openmac_netif_start();
+    ESP_LOGI(TAG, "esp32-open-mac starting (PHY version: %s)", get_phy_version_str());
+
+    ESP_ERROR_CHECK(esp_netif_init());
+    ESP_ERROR_CHECK(esp_event_loop_create_default());
+
+    openmac_init_mac_addresses();
+    ESP_ERROR_CHECK(openmac_netif_start());
+
+    BaseType_t task_ok = xTaskCreatePinnedToCore(&wifi_hardware_task, "wifi_hardware", 6144, NULL, 23, NULL, 0);
+    assert(task_ok == pdPASS);
+
+#if CONFIG_OPENMAC_COEX_BLE_SELF_TEST
+    openmac_coex_ble_test_start();
+#endif
 }

@@ -4,11 +4,15 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#ifdef __has_include
+#if __has_include("sdkconfig.h")
+#include "sdkconfig.h"
+#endif
+#endif
+
 // Number of virtual interfaces the hardware supports
 // See https://esp32-open-mac.be/posts/0008-rx-filter/
 #define NUM_VIRTUAL_INTERFACES (2)
-
-#define CONFIG_IDF_TARGET_ESP32 1
 
 /** @brief Received packet radio metadata header, this is the common header at the beginning of all promiscuous mode RX callback buffers */
 typedef struct {
@@ -70,7 +74,7 @@ typedef struct {
     uint8_t payload[0];       /**< Data or management payload. Length of payload is described by rx_ctrl.sig_len. Type of content determined by packet type argument of callback. */
 } wifi_promiscuous_pkt_openmac_t;
 
-typedef struct __attribute__((packed)) dma_list_item { // TODO replace the fields with the names from the dma struct in the ESP IDF
+typedef struct __attribute__((packed)) dma_list_item {
 	uint16_t size : 12;
 	uint16_t length : 12;
 	uint8_t _unknown : 6;
@@ -81,10 +85,11 @@ typedef struct __attribute__((packed)) dma_list_item { // TODO replace the field
 } dma_list_item;
 
 typedef enum {
-    STA_1_MAC_INTERFACE_TYPE,
-    STA_2_MAC_INTERFACE_TYPE,
-    AP_1_MAC_INTERFACE_TYPE,
-    AP_2_MAC_INTERFACE_TYPE,
+    STA_1_MAC_INTERFACE_TYPE = 0,
+    STA_2_MAC_INTERFACE_TYPE = 1,
+    AP_1_MAC_INTERFACE_TYPE = 2,
+    AP_2_MAC_INTERFACE_TYPE = 3,
+    MESH_1_MAC_INTERFACE_TYPE = 4,
 } rs_mac_interface_type_t;
 
 typedef enum {
@@ -114,20 +119,29 @@ typedef struct {
   // ...
 } rs_rx_frame_t;
 
-/*Called from the Rust MAC stack, gets the next event*/
+/* Hardware MAC addresses (populated from eFuse in mac.c before hardware/MAC init) */
+extern uint8_t iface_1_mac_addr[6];
+extern uint8_t iface_2_mac_addr[6];
+
+/* Called from the MAC stack, gets the next event */
 bool rs_get_next_mac_event_raw(uint32_t ms_to_wait, rs_event_type_t* event_type, void** ptr, size_t* len);
 
-/*Called from the Rust MAC stack, to obtain a smart frame, which can then be filled in*/
+/* Called from the MAC stack, to obtain a smart frame, which can then be filled in */
 rs_smart_frame_t* rs_get_smart_frame(size_t size_hint);
 
-/*Called from the Rust MAC stack, to TX a smart frame previously obtained via rs_get_smart_frame*/
+/* Called from the MAC stack, to TX a smart frame previously obtained via rs_get_smart_frame (auto-recycles on failure) */
 void rs_tx_smart_frame(rs_smart_frame_t* frame);
 
-/*Called from the Rust MAC stack, to pass a data frame to the IP stack. Expects the frame to be in Ethernet format. Does not take ownership of the data*/
+/* Explicit bool-returning TX helper for C MAC stack; returns false without recycling on failure */
+bool rs_transmit_80211_frame(rs_smart_frame_t* frame);
+
+/* Explicit smart frame recycle helper for C MAC stack */
+void rs_recycle_tx_smart_frame(rs_smart_frame_t* frame);
+
+/* Called from the MAC stack, to pass a data frame to the IP stack. Expects the frame to be in Ethernet format. Does not take ownership of the data */
 void rs_rx_mac_frame(rs_mac_interface_type_t interface, uint8_t* frame, size_t len);
 
 void rs_recycle_dma_item(dma_list_item* item);
-
 
 void rs_mark_iface_up(rs_mac_interface_type_t interface);
 void rs_mark_iface_down(rs_mac_interface_type_t interface);
@@ -137,12 +151,11 @@ void rs_mark_iface_down(rs_mac_interface_type_t interface);
 */
 void c_recycle_tx_smart_frame(rs_smart_frame_t* frame);
 
+void rust_mac_task(void);
+void c_mac_task(void);
+void c_hand_rx_to_mac_stack(dma_list_item* item);
 
-void rust_mac_task();
-void c_mac_task();
-void c_hand_rx_to_mac_stack();
-
-int64_t rs_get_time_us();
+int64_t rs_get_time_us(void);
 
 void c_transmit_data_frame(rs_mac_interface_type_t interface, uint8_t* frame, size_t len);
 void rs_recycle_mac_tx_data(uint8_t* frame);
@@ -154,4 +167,14 @@ void rs_change_channel(uint8_t channel);
 void rs_filters_set_scanning(uint8_t interface, const uint8_t* own_addr);
 void rs_filters_set_client_with_bssid(uint8_t interface, const uint8_t* own_addr, const uint8_t* bssid);
 void rs_filters_set_ap_mode(uint8_t interface, const uint8_t* bssid);
+void rs_filters_set_mesh_mode(uint8_t interface, const uint8_t* own_addr);
 
+/* Netif lifecycle callbacks implemented in main/mac.c */
+void openmac_netif_up(rs_mac_interface_type_t interface);
+void openmac_netif_down(rs_mac_interface_type_t interface);
+
+/* Request periodic PHY TX power control calibration safely via the hardware task */
+void rs_request_tx_pwctrl_background(void);
+
+/* Notify hardware task of mesh TBTT for software coexistence TDM synchronisation */
+void rs_notify_coex_tbtt(void);

@@ -4,18 +4,24 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "sdkconfig.h"
 #include "80211_mac_interface.h"
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
+#include "freertos/task.h"
+#include "esp_heap_caps.h"
+#include "esp_log.h"
+#include "esp_timer.h"
 
 #define IEEE80211_MAX_FRAME_LEN   (2352)
-
-// TODO check this is correct
 #define IEEE80211_MAX_PAYLOAD_LEN (2304)
 
-#define NUM_TX_SMART_FRAME_BUFFERS (5)
-#define NUM_RX_BUFFERS (5)
+#define NUM_TX_SMART_FRAME_BUFFERS (16)
+#define NUM_RX_BUFFERS             (16)
+#define MAC_EVENT_QUEUE_DEPTH      (64)
+
+static const char* TAG = "80211_iface";
 
 typedef struct {
 	void* ptr;
@@ -35,35 +41,58 @@ typedef struct {
 } mac_rx_frame_t;
 
 static QueueHandle_t rust_mac_event_queue = NULL;
-smart_frame_tracker_t smart_frame_tracker_list[NUM_TX_SMART_FRAME_BUFFERS] = {{0}};
-mac_rx_frame_t mac_rx_frame_list[NUM_RX_BUFFERS] = {{0}};
-bool init_done = false;
+static smart_frame_tracker_t smart_frame_tracker_list[NUM_TX_SMART_FRAME_BUFFERS] = {{0}};
+static mac_rx_frame_t mac_rx_frame_list[NUM_RX_BUFFERS] = {{0}};
+static portMUX_TYPE s_smart_frame_mux = portMUX_INITIALIZER_UNLOCKED;
+static portMUX_TYPE s_rx_frame_mux = portMUX_INITIALIZER_UNLOCKED;
+static volatile uint32_t s_rx_queue_drop_count = 0;
+static bool init_done = false;
 
-void interface_init() {
-	// TODO remove hard-coded 30
-	rust_mac_event_queue = xQueueCreate(30 + NUM_TX_SMART_FRAME_BUFFERS, sizeof(rust_mac_event_queue_item_t));
+static void assert_internal_dma_ptr(const void* ptr) {
+	assert(ptr != NULL);
+	assert((((uint32_t)ptr) & 0x3U) == 0U);
+#if CONFIG_IDF_TARGET_ESP32S3
+	assert((((uint32_t)ptr) & 0xfff00000U) == 0x3fc00000U);
+#elif CONFIG_IDF_TARGET_ESP32
+	assert((((uint32_t)ptr) & 0xfff00000U) == 0x3ff00000U);
+#endif
+}
+
+void interface_init(void) {
+	if (init_done) {
+		return;
+	}
+
+	rust_mac_event_queue = xQueueCreate(MAC_EVENT_QUEUE_DEPTH, sizeof(rust_mac_event_queue_item_t));
 	assert(rust_mac_event_queue);
 
 	for (int i = 0; i < NUM_TX_SMART_FRAME_BUFFERS; i++) {
-		uint8_t* payload = malloc(IEEE80211_MAX_FRAME_LEN);
-		rs_smart_frame_t* smart_frame = malloc(sizeof(rs_smart_frame_t));
+		uint8_t* payload = heap_caps_malloc(IEEE80211_MAX_FRAME_LEN, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+		assert_internal_dma_ptr(payload);
+		rs_smart_frame_t* smart_frame = heap_caps_malloc(sizeof(rs_smart_frame_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+		assert(smart_frame != NULL);
 		smart_frame->payload = payload;
+		smart_frame->payload_length = 0;
 		smart_frame->payload_size = IEEE80211_MAX_FRAME_LEN;
+		smart_frame->rate = 0;
 		smart_frame_tracker_list[i].frame = smart_frame;
 		smart_frame_tracker_list[i].in_use = false;
 	}
 	for (int i = 0; i < NUM_RX_BUFFERS; i++) {
-		// TODO also allocate smaller buffers?
-		uint8_t* buffer = malloc(IEEE80211_MAX_PAYLOAD_LEN);
+		uint8_t* buffer = heap_caps_malloc(IEEE80211_MAX_PAYLOAD_LEN, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+		assert_internal_dma_ptr(buffer);
 		mac_rx_frame_t rx_frame = {.buffer = buffer, .buffersize = IEEE80211_MAX_PAYLOAD_LEN, .in_use = false};
 		mac_rx_frame_list[i] = rx_frame;
 	}
 	init_done = true;
 }
 
-bool rs_get_next_mac_event_raw(uint32_t ms_to_wait, rs_event_type_t* event_type, void** ptr,  size_t* len) {
+bool rs_get_next_mac_event_raw(uint32_t ms_to_wait, rs_event_type_t* event_type, void** ptr, size_t* len) {
 	rust_mac_event_queue_item_t item;
-	if (xQueueReceive(rust_mac_event_queue, &item, ms_to_wait / portTICK_PERIOD_MS)) {
+	if (!rust_mac_event_queue) {
+		return false;
+	}
+	if (xQueueReceive(rust_mac_event_queue, &item, pdMS_TO_TICKS(ms_to_wait))) {
 		*event_type = item.event_type;
 		*ptr = item.ptr;
 		*len = item.len;
@@ -72,104 +101,134 @@ bool rs_get_next_mac_event_raw(uint32_t ms_to_wait, rs_event_type_t* event_type,
 	return false;
 }
 
-int64_t esp_timer_get_time();
-
-int64_t rs_get_time_us() {
+int64_t rs_get_time_us(void) {
 	return esp_timer_get_time();
 }
 
-// declaration from IP
-// RX'ed 802.11 packets -> RX queue of MAC stack
+// Declaration from IP / netif layer
 void openmac_netif_receive(rs_mac_interface_type_t interface, void* buffer, size_t len);
 
-/*Called from the Rust MAC stack, to obtain a frame to receive MAC data in and pass it to ESP-NETIF */
+/* Called from the MAC stack, to obtain a frame to receive MAC data in and pass it to ESP-NETIF */
 uint8_t* rs_get_mac_rx_frame(size_t size_required) {
+	uint8_t* found = NULL;
+	portENTER_CRITICAL(&s_rx_frame_mux);
 	for (int i = 0; i < NUM_RX_BUFFERS; i++) {
 		if (!mac_rx_frame_list[i].in_use && mac_rx_frame_list[i].buffersize >= size_required) {
 			mac_rx_frame_list[i].in_use = true;
-			printf("handing out %d %p\n", i, mac_rx_frame_list[i].buffer);
-			return mac_rx_frame_list[i].buffer;
+			found = mac_rx_frame_list[i].buffer;
+			break;
 		}
 	}
-	return NULL;
+	portEXIT_CRITICAL(&s_rx_frame_mux);
+	if (found) {
+		ESP_LOGD(TAG, "handing out rx frame %p", found);
+	}
+	return found;
 }
 
-/*Called from the Rust MAC stack, to pass a previously obtained data frame buffer to ESP-NETIF. Expects the frame to be in Ethernet format. Does not take ownership of the data*/
+/* Called from the MAC stack, to pass a previously obtained data frame buffer to ESP-NETIF. Expects Ethernet format. */
 void rs_rx_mac_frame(rs_mac_interface_type_t interface, uint8_t* frame, size_t len) {
 	openmac_netif_receive(interface, frame, len);
 }
 
 /*
-  Called from the ESP-NETIF stack to recycle a MAC RX frame after it was sent. Takes ownership of the buffer.
+  Called from the ESP-NETIF stack to recycle a MAC RX frame after it was consumed.
 */
 void c_recycle_mac_rx_frame(uint8_t* buffer) {
-	printf("recycling %p\n", buffer);
+	bool recycled = false;
+	portENTER_CRITICAL(&s_rx_frame_mux);
 	for (int i = 0; i < NUM_RX_BUFFERS; i++) {
 		if (mac_rx_frame_list[i].buffer == buffer) {
 			mac_rx_frame_list[i].in_use = false;
-			return;
+			recycled = true;
+			break;
 		}
 	}
-	// if we reached this, we somehow recycled a frame that wasn't in the list
-	abort();
+	portEXIT_CRITICAL(&s_rx_frame_mux);
+	if (!recycled) {
+		ESP_LOGE(TAG, "attempted to recycle unknown rx buffer %p", buffer);
+		abort();
+	}
+	ESP_LOGD(TAG, "recycled rx frame %p", buffer);
 }
 
-/*Called from the Rust MAC stack, to obtain a smart frame from the hardware, which can then be filled in*/
+/* Called from the MAC stack, to obtain a smart frame from the hardware, which can then be filled in */
 rs_smart_frame_t* rs_get_smart_frame(size_t size_required) {
+	rs_smart_frame_t* found = NULL;
+	portENTER_CRITICAL(&s_smart_frame_mux);
 	for (int i = 0; i < NUM_TX_SMART_FRAME_BUFFERS; i++) {
 		if (!smart_frame_tracker_list[i].in_use && smart_frame_tracker_list[i].frame->payload_size >= size_required) {
 			smart_frame_tracker_list[i].in_use = true;
 			smart_frame_tracker_list[i].frame->payload_length = 0;
-			return smart_frame_tracker_list[i].frame;
+			found = smart_frame_tracker_list[i].frame;
+			break;
 		}
 	}
-	return NULL;
+	portEXIT_CRITICAL(&s_smart_frame_mux);
+	return found;
 }
 
-// declaration from hardware:
+// Declaration from hardware layer
 bool transmit_80211_frame(rs_smart_frame_t* frame);
-
 
 /*
   Called from the hardware stack to recycle a smart frame after it was sent
 */
 void c_recycle_tx_smart_frame(rs_smart_frame_t* frame) {
+	if (!frame) {
+		return;
+	}
+	bool recycled = false;
+	portENTER_CRITICAL(&s_smart_frame_mux);
 	for (int i = 0; i < NUM_TX_SMART_FRAME_BUFFERS; i++) {
 		if (smart_frame_tracker_list[i].frame == frame) {
 			smart_frame_tracker_list[i].in_use = false;
-			return;
+			recycled = true;
+			break;
 		}
 	}
-	// if we reached this, we somehow recycled a frame that doesn't correspond to a smart frame
-	abort();
+	portEXIT_CRITICAL(&s_smart_frame_mux);
+	if (!recycled) {
+		ESP_LOGE(TAG, "attempted to recycle unknown smart frame %p", frame);
+		abort();
+	}
 }
 
-/*Called from the Rust MAC stack, to TX a smart frame previously obtained via rs_get_smart_frame*/
+void rs_recycle_tx_smart_frame(rs_smart_frame_t* frame) {
+	c_recycle_tx_smart_frame(frame);
+}
+
+bool rs_transmit_80211_frame(rs_smart_frame_t* frame) {
+	return transmit_80211_frame(frame);
+}
+
+/* Called from the MAC stack, to TX a smart frame previously obtained via rs_get_smart_frame */
 void rs_tx_smart_frame(rs_smart_frame_t* frame) {
-	// TODO eventually use a frame queue when we want to send more than 5 frames at a time
-    if (!transmit_80211_frame(frame)) {
-		// failed to send
-		// TODO mutex here?
+	if (!transmit_80211_frame(frame)) {
 		c_recycle_tx_smart_frame(frame);
 	}
 }
 
-// Called from hardware to hand frames it received to the Rust MAC stack
+// Called from hardware to hand frames it received to the MAC stack
 void c_hand_rx_to_mac_stack(dma_list_item* item) {
-	rust_mac_event_queue_item_t to_queue;
-	to_queue.event_type = EVENT_TYPE_PHY_RX_DATA;
-	to_queue.ptr = item;
-	// TODO can this queue be full?
+	if (!item) {
+		return;
+	}
+	if (!rust_mac_event_queue) {
+		rs_recycle_dma_item(item);
+		return;
+	}
+	rust_mac_event_queue_item_t to_queue = {
+		.ptr = item,
+		.event_type = EVENT_TYPE_PHY_RX_DATA,
+		.len = 0,
+	};
 	if (xQueueSendToBack(rust_mac_event_queue, &to_queue, 0) != pdTRUE) {
-		printf("failed to push HW RX to Rust\n");
-		abort();
-	} else {
-		printf("handed to RX stack\n");
+		s_rx_queue_drop_count++;
+		rs_recycle_dma_item(item);
+		ESP_LOGW(TAG, "MAC RX queue full, dropped frame (drops=%lu)", (unsigned long)s_rx_queue_drop_count);
 	}
 }
-
-void openmac_netif_up(rs_mac_interface_type_t interface);
-void openmac_netif_down(rs_mac_interface_type_t interface);
 
 void rs_mark_iface_up(rs_mac_interface_type_t interface) {
 	openmac_netif_up(interface);
@@ -192,44 +251,84 @@ void rs_change_channel(uint8_t channel) {
 void filters_set_scanning_mode(uint8_t interface, const uint8_t* own_mac);
 void filters_set_client_mode(uint8_t interface, const uint8_t* own_mac, const uint8_t* bssid);
 void filters_set_ap_mode(uint8_t interface, const uint8_t* bssid);
+void filters_set_mesh_mode(uint8_t interface, const uint8_t* own_mac);
 
 void rs_filters_set_scanning(uint8_t interface, const uint8_t* own_mac) {
 	filters_set_scanning_mode(interface, own_mac);
 }
 
-void rs_filters_set_client_with_bssid(uint8_t interface, const uint8_t* own_mac, const uint8_t* bssid) {
-	filters_set_client_mode(interface, own_mac, bssid);
+void rs_filters_set_client_with_bssid(uint8_t interface, const uint8_t* own_addr, const uint8_t* bssid) {
+	filters_set_client_mode(interface, own_addr, bssid);
 }
 
 void rs_filters_set_ap_mode(uint8_t interface, const uint8_t* addr) {
 	filters_set_ap_mode(interface, addr);
 }
 
-// Called from the C ESP-NETIF stack to request the Rust MAC stack to TX a frame
-// This function does NOT take ownership of the frame, so you're allowed to reuse the buffer directly after this returns
+void rs_filters_set_mesh_mode(uint8_t interface, const uint8_t* own_addr) {
+	filters_set_mesh_mode(interface, own_addr);
+}
+
+void request_tx_pwctrl_background(void);
+void request_coex_tbtt(void);
+
+void rs_request_tx_pwctrl_background(void) {
+	request_tx_pwctrl_background();
+}
+
+void rs_notify_coex_tbtt(void) {
+	request_coex_tbtt();
+}
+
+// Called from the C ESP-NETIF stack to request the MAC stack to TX a frame
+// This function does NOT take ownership of the frame, so the caller may reuse the buffer immediately after return
 void c_transmit_data_frame(rs_mac_interface_type_t interface, uint8_t* frame, size_t len) {
 	if (!rust_mac_event_queue) {
-		printf("netif-tx, but no rust queue yet\n");
+		ESP_LOGW(TAG, "netif-tx before MAC queue initialisation");
+		return;
+	}
+	if (!frame || len == 0) {
 		return;
 	}
 
-	// TODO make sure we don't flood the stack by sending too much frames
-	// maybe use a counting semaphore?
 	uint8_t* queued_buffer = malloc(1 + len);
-	queued_buffer[0] = interface;
+	if (!queued_buffer) {
+		ESP_LOGW(TAG, "netif-tx OOM (%u bytes)", (unsigned)(1 + len));
+		return;
+	}
+	queued_buffer[0] = (uint8_t)interface;
 	memcpy(queued_buffer + 1, frame, len);
 
-	rust_mac_event_queue_item_t to_queue = {0};
-	to_queue.event_type = EVENT_TYPE_MAC_TX_DATA_FRAME;
-	to_queue.ptr = queued_buffer;
-	to_queue.len = len + 1;
+	rust_mac_event_queue_item_t to_queue = {
+		.ptr = queued_buffer,
+		.event_type = EVENT_TYPE_MAC_TX_DATA_FRAME,
+		.len = len + 1,
+	};
 	if (xQueueSendToBack(rust_mac_event_queue, &to_queue, 0) != pdTRUE) {
 		rs_recycle_mac_tx_data(queued_buffer);
 	}
 }
 
+#if CONFIG_OPENMAC_MAC_BACKEND_C
+/* Weak fallback until components/openmac_mesh provides the strong rust_mac_task() symbol */
+__attribute__((weak)) void rust_mac_task(void) {
+	ESP_LOGW(TAG, "openmac_mesh not linked yet; running idle MAC stub");
+	while (true) {
+		rs_event_type_t event_type = 0;
+		void* ptr = NULL;
+		size_t len = 0;
+		if (rs_get_next_mac_event_raw(1000, &event_type, &ptr, &len)) {
+			if (event_type == EVENT_TYPE_PHY_RX_DATA && ptr) {
+				rs_recycle_dma_item((dma_list_item*)ptr);
+			} else if (event_type == EVENT_TYPE_MAC_TX_DATA_FRAME && ptr) {
+				rs_recycle_mac_tx_data((uint8_t*)ptr);
+			}
+		}
+	}
+}
+#endif
 
-void c_mac_task() {
+void c_mac_task(void) {
 	interface_init();
 	rust_mac_task();
 }
