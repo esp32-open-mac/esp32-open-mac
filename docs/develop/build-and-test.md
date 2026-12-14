@@ -24,7 +24,7 @@ cmake --build build_host -j
 ctest --test-dir build_host --output-on-failure
 ```
 
-All six binaries (`test_coex_pti`, `test_phy_s3`, `test_phy_esp32`, `test_hardware_mmio`, `test_esp_wifi_shim`, `test_csi_aqci`) run with AddressSanitizer and UndefinedBehaviorSanitizer enabled.
+All seven binaries (`test_coex_pti`, `test_phy_s3`, `test_phy_esp32`, `test_hardware_mmio`, `test_esp_wifi_shim`, `test_csi_aqci`, `test_ota_server`) run with AddressSanitizer and UndefinedBehaviorSanitizer enabled.
 
 ## Documentation and README checks
 

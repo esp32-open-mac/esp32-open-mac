@@ -24,6 +24,7 @@
 #include "aquila_stream.h"
 #include "hardware.h"
 #include "mac.h"
+#include "ota_server.h"
 #if CONFIG_OPENMAC_COEX_BLE_SELF_TEST
 #include "coex_ble_test.h"
 #endif
@@ -393,7 +394,9 @@ static void cli_print_help(void) {
         "  ping <ip> [count]\n"
         "  iperf <-s|-c <ip>> [-u] [-t <sec>] | iperf stop\n"
         "  csi on [ip] [port] | off | status | dump [n]\n"
-        "  csi gain lock <idx>|auto | sweep ht20|ht40|off | loop on|off\n");
+        "  csi gain lock <idx>|auto | sweep ht20|ht40|off | loop on|off\n"
+        "  ota status | confirm\n"
+        "  reboot\n");
 }
 
 static void cli_handle_line(char *line) {
@@ -689,9 +692,31 @@ static void cli_handle_line(char *line) {
         } else {
             printf("usage: csi on [ip] [port] | off | status | dump [n] | gain lock <idx>|auto | sweep ht20|ht40|off | loop on|off\n");
         }
+    } else if (strcmp(argv[0], "ota") == 0 && argc >= 2) {
+        if (strcmp(argv[1], "status") == 0) {
+            openmac_ota_print_status();
+        } else if (strcmp(argv[1], "confirm") == 0) {
+            printf("ota confirm: %s\n", esp_err_to_name(openmac_ota_confirm_valid()));
+        } else {
+            printf("usage: ota status | confirm\n");
+        }
+    } else if (strcmp(argv[0], "reboot") == 0) {
+        printf("rebooting...\n");
+        vTaskDelay(pdMS_TO_TICKS(100));
+        esp_restart();
     } else {
         printf("unknown command '%s' (type 'help')\n", argv[0]);
     }
+}
+
+void openmac_cli_exec_line(const char *line) {
+    if (line == NULL || line[0] == '\0') {
+        return;
+    }
+    char copy[160];
+    strncpy(copy, line, sizeof(copy) - 1u);
+    copy[sizeof(copy) - 1u] = '\0';
+    cli_handle_line(copy);
 }
 
 static void openmac_cli_task(void *arg) {
@@ -753,6 +778,10 @@ void app_main(void) {
 
 #if CONFIG_OPENMAC_COEX_BLE_SELF_TEST
     openmac_coex_ble_test_start();
+#endif
+
+#if CONFIG_OPENMAC_OTA_ENABLE
+    ESP_ERROR_CHECK(openmac_ota_server_start());
 #endif
 
 #if CONFIG_OPENMAC_BENCH_CLI

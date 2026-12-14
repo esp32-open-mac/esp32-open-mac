@@ -1,5 +1,11 @@
 # OpenMAC stack defaults
 CONFIG_OPENMAC_MODE_MESH=y
+CONFIG_OPENMAC_MESH_DHCP=y
+
+# Dual-slot A/B OTA partition table with automatic rollback
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 
 # Open-source PHY / zero proprietary blobs
 CONFIG_APP_NO_BLOBS=y

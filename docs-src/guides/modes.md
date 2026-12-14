@@ -47,6 +47,24 @@ csi gain lock 40
 csi status
 ```
 
+## OTA updates and remote control
+
+`partitions.csv` defines dual A/B slots (`ota_0` and `ota_1`, `1,984 KB` each) with `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y`. After one USB flash installs the partition table, `main/ota_server.c` serves HTTP/1.1 on TCP port `8080`:
+
+- `GET /status`: returns MAC, running partition, SHA-256 prefix, `pending_verify`, uptime, and free internal DMA heap.
+- `POST /ota`: validates `X-OTA-SHA256` and optional `X-OTA-Token`, writes the inactive slot, and reboots.
+- `POST /ota/confirm`: cancels rollback immediately (otherwise confirmed `8 s` after IP up).
+- `POST /cmd`: runs a bench CLI command over IP without USB.
+- `POST /reboot`: restarts the node.
+
+Push updates directly or through an SSH jump host with `tools/ota_flash.py`:
+
+```sh title="Push an A/B OTA update and run a remote command"
+python3 tools/ota_flash.py 192.168.10.100 build_s3/esp32-open-mac.bin
+python3 tools/ota_flash.py 192.168.10.100 build_s3/esp32-open-mac.bin --via root@openwrt
+python3 tools/ota_flash.py 192.168.10.100 --cmd "csi status"
+```
+
 :::see-also
 - [[guides/csi-sensing|CSI sensing and Aquila streaming]]
 - [[reference/configuration|Configuration reference]]

@@ -58,6 +58,13 @@ You need ESP-IDF v5.5.2 and the ``+esp`` Xtensa Rust toolchain from ``espup`` (w
    # Legacy ESP32
    idf.py -B build_esp32 -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.esp32" build
 
+After one USB flash installs the dual-slot ``partitions.csv`` table, push future updates and remote CLI commands over Wi-Fi or 802.11s mesh (with automatic rollback on failed boot):
+
+.. code-block:: sh
+
+   python3 tools/ota_flash.py 192.168.10.100 build_s3/esp32-open-mac.bin
+   python3 tools/ota_flash.py 192.168.10.100 --cmd "csi status"
+
 Check the linker map and ``components/`` tree to confirm zero proprietary Espressif archives are present or linked:
 
 .. code-block:: sh
@@ -257,7 +264,7 @@ Run both the Rust MAC simulation suite and the C host suite (ASan and UBSan enab
    # Rust MAC unit and simulation tests
    IDF_PATH=/path/to/esp-idf cargo test --manifest-path components/80211_mac_rust/rust_crate/Cargo.toml
 
-   # C host unit tests (test_coex_pti, test_phy_s3, test_phy_esp32, test_hardware_mmio, test_esp_wifi_shim, test_csi_aqci)
+   # C host unit tests (test_coex_pti, test_phy_s3, test_phy_esp32, test_hardware_mmio, test_esp_wifi_shim, test_csi_aqci, test_ota_server)
    cmake -S tests/host -B build_host -DIDF_PATH="$IDF_PATH"
    cmake --build build_host -j
    ctest --test-dir build_host --output-on-failure
@@ -349,7 +356,9 @@ Layout
    * - |wifi-l| |wifi-d| ``components/esp_wifi/``
      - Clean-room ``esp_wifi`` and ``esp_netif`` compatibility layer for standalone apps and ESPHome.
    * - |router-l| |router-d| ``main/``
-     - MAC/WDEV bring-up (``hwinit.c``), DMA/TX/RX/crypto driver (``hardware.c``), PTI coex (``coex*.c``), CSI capture (``csi.c``), ``AQCI`` v1.1 streamer (``aquila_stream.c``), netif glue, and serial CLI.
+     - MAC/WDEV bring-up (``hwinit.c``), DMA/TX/RX/crypto driver (``hardware.c``), PTI coex (``coex*.c``), CSI capture (``csi.c``), ``AQCI`` v1.1 streamer (``aquila_stream.c``), A/B HTTP OTA (``ota_server.c``), netif glue, and serial CLI.
+   * - |sliders-l| |sliders-d| ``tools/ota_flash.py``
+     - Host CLI for SHA-256 verified A/B OTA updates, status queries, and remote commands (direct or via SSH jump host).
    * - |esp-l| |esp-d| ``esphome/``
      - ESPHome ``esp-idf`` configs referencing ``openmac_wifi`` in ``belikh/esphome-components``.
    * - |check-l| |check-d| ``tests/host/``

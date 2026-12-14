@@ -17,6 +17,7 @@
 #include "coex.h"
 #include "hardware.h"
 #include "mac.h"
+#include "ota_server.h"
 #include "80211_mac_interface.h"
 
 static const char *TAG = "mac";
@@ -186,6 +187,7 @@ static void openmac_ip_event_handler(void *arg, esp_event_base_t event_base,
                  IP2STR(&event->ip_info.netmask),
                  IP2STR(&event->ip_info.gw),
                  IP2STR(&dns_info.ip.u_addr.ip4));
+        openmac_ota_notify_ip_up();
         if (event->esp_netif == s_mesh_netif && CONFIG_OPENMAC_MESH_PING_TARGET[0] != '\0') {
             openmac_ping_host(CONFIG_OPENMAC_MESH_PING_TARGET,
                               CONFIG_OPENMAC_MESH_PING_COUNT,

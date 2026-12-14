@@ -147,3 +147,18 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test_csi_aqci.c"
     )
     openmac_apply_host_flags(test_csi_aqci)
 endif()
+
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test_ota_server.c"
+   AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../main/ota_server.c")
+    add_executable(test_ota_server
+        "${CMAKE_CURRENT_SOURCE_DIR}/test_ota_server.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../main/ota_server.c"
+    )
+    target_include_directories(test_ota_server PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../main"
+    )
+    target_compile_definitions(test_ota_server PRIVATE
+        OPENMAC_OTA_HOST_TEST=1
+    )
+    openmac_apply_host_flags(test_ota_server)
+endif()

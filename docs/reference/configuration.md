@@ -18,9 +18,13 @@
 | `CONFIG_OPENMAC_MESH_H2E` | bool | `y` | Prefer SAE Hash-to-Element while accepting Hunting-and-Pecking. |
 | `CONFIG_OPENMAC_MESH_PMF_ENABLE` | bool | `y` | Enable Management Frame Protection (CCMP-128 and BIP-CMAC-128). |
 | `CONFIG_OPENMAC_MESH_ROOT_MODE` | bool | `n` | Advertise proactive HWMP Root Announcements (RANN). |
-| `CONFIG_OPENMAC_MESH_DHCP` | choice | static IP | Switch mesh netif between static IPv4 and DHCP client. |
+| `CONFIG_OPENMAC_MESH_DHCP` | choice | `y` (`sdkconfig.defaults`) | Switch mesh netif between DHCP client and static IPv4. |
 | `CONFIG_OPENMAC_COEX_PTI_ENABLE` | bool | `y` on S3, `n` on ESP32 | Enable hardware Packet Traffic Arbitration registers. |
 | `CONFIG_OPENMAC_BENCH_CLI` | bool | `y` | Enable the serial bench command parser. |
+| `CONFIG_OPENMAC_OTA_ENABLE` | bool | `y` | Enable the HTTP A/B OTA and remote CLI server. |
+| `CONFIG_OPENMAC_OTA_PORT` | int | `8080` | TCP port for the built-in OTA and remote control server. |
+| `CONFIG_OPENMAC_OTA_TOKEN` | string | empty | Optional `X-OTA-Token` secret checked with constant-time compare. |
+| `CONFIG_OPENMAC_OTA_CONFIRM_DELAY_S` | int | `8` | Seconds after IP up before cancelling automatic OTA rollback. |
 
 ## ESPHome openmac_wifi options
 
@@ -52,6 +56,8 @@
 | `mesh` | `<id> [pass\|-] [root\|nonroot]` | Update mesh ID, SAE passphrase, and root role. |
 | `ping` | `<ip> [count]` | Start ICMP echo test against target IPv4 address. |
 | `csi` | `on\|off\|status\|dump\|gain\|sweep\|loop\|probe` | Control ESP32-S3 CSI capture, RX gain lock, stepped-band sweeps, and `AQCI` v1.1 streaming. |
+| `ota` | `status\|confirm` | Print running OTA partition state or confirm a pending-verify image. |
+| `reboot` | none | Restart the device. |
 
 ## Glossary
 

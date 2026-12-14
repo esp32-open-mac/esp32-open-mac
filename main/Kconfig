@@ -268,4 +268,41 @@ menu "OpenMAC Network & Mesh Configuration"
 
     endmenu
 
+    menu "OTA & Remote Control"
+
+        config OPENMAC_OTA_ENABLE
+            bool "Enable HTTP A/B OTA and remote CLI server"
+            default y
+            help
+                Starts a lightweight TCP HTTP/1.1 server for A/B OTA firmware updates,
+                status queries, and remote bench CLI execution over IP.
+
+        config OPENMAC_OTA_PORT
+            int "OTA HTTP server TCP port"
+            depends on OPENMAC_OTA_ENABLE
+            range 1 65535
+            default 8080
+            help
+                TCP port for the built-in OTA and remote control server.
+
+        config OPENMAC_OTA_TOKEN
+            string "Optional X-OTA-Token authentication secret"
+            depends on OPENMAC_OTA_ENABLE
+            default ""
+            help
+                When non-empty, POST /ota, /ota/confirm, /cmd, and /reboot require a
+                matching X-OTA-Token header checked with constant-time comparison.
+                Set this before deploying hardware outside a private test bench.
+
+        config OPENMAC_OTA_CONFIRM_DELAY_S
+            int "Auto-confirm delay after IP up (seconds)"
+            depends on OPENMAC_OTA_ENABLE
+            range 3 120
+            default 8
+            help
+                Seconds after obtaining an IP address before an unconfirmed OTA image
+                calls esp_ota_mark_app_valid_cancel_rollback().
+
+    endmenu
+
 endmenu
