@@ -290,6 +290,28 @@ static void test_aqci_v11_wire_layout(void)
     assert(aquila_encode_aqci_v11(&frame, wire, sizeof(wire)) == 0u);
 }
 
+static void test_aquila_rate_limiter(void)
+{
+    aquila_rate_limiter_t rl;
+    aquila_rl_init(&rl, 40000u, 15000u);
+
+    /* First frame for peer A allowed */
+    assert(aquila_rl_allow(&rl, 0x1111u, 100000));
+    /* Global cap blocks peer B within 15 ms */
+    assert(!aquila_rl_allow(&rl, 0x2222u, 110000));
+    /* After 15 ms, peer B allowed */
+    assert(aquila_rl_allow(&rl, 0x2222u, 115000));
+    /* Peer A still blocked within 40 ms of its own send */
+    assert(!aquila_rl_allow(&rl, 0x1111u, 135000));
+    /* Peer A allowed once >= 40 ms elapsed and >= 15 ms since global */
+    assert(aquila_rl_allow(&rl, 0x1111u, 140000));
+
+    /* LRU eviction past AQUILA_RL_MAX_PEERS */
+    for (uint16_t i = 0u; i < 12u; i++) {
+        assert(aquila_rl_allow(&rl, (uint16_t)(0x3000u + i), 200000 + (int64_t)i * 20000));
+    }
+}
+
 int main(void)
 {
     test_csi_len_align_and_errata();
@@ -297,6 +319,7 @@ int main(void)
     test_csi_dma_extract_and_compact();
     test_aquila_slice_selection();
     test_aqci_v11_wire_layout();
+    test_aquila_rate_limiter();
     printf("test_csi_aqci: ALL PASS\n");
     return 0;
 }

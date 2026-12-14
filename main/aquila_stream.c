@@ -207,6 +207,55 @@ void aquila_select_csi_slice(const openmac_csi_packet_t *pkt,
     if (out_bw_mhz) { *out_bw_mhz = bw_mhz; }
 }
 
+void aquila_rl_init(aquila_rate_limiter_t *rl, uint32_t peer_min_us, uint32_t global_min_us)
+{
+    if (rl == NULL) {
+        return;
+    }
+    memset(rl, 0, sizeof(*rl));
+    rl->peer_min_us = peer_min_us;
+    rl->global_min_us = global_min_us;
+}
+
+bool aquila_rl_allow(aquila_rate_limiter_t *rl, uint16_t tx_node_id, int64_t now_us)
+{
+    if (rl == NULL) {
+        return true;
+    }
+    if (rl->global_min_us > 0u && rl->last_global_us > 0 &&
+        (now_us - rl->last_global_us) < (int64_t)rl->global_min_us) {
+        return false;
+    }
+
+    int free_idx = -1;
+    int oldest_idx = 0;
+    for (int i = 0; i < (int)AQUILA_RL_MAX_PEERS; i++) {
+        if (rl->peers[i].used && rl->peers[i].tx_node_id == tx_node_id) {
+            if (rl->peer_min_us > 0u &&
+                (now_us - rl->peers[i].last_sent_us) < (int64_t)rl->peer_min_us) {
+                return false;
+            }
+            rl->peers[i].last_sent_us = now_us;
+            rl->last_global_us = now_us;
+            return true;
+        }
+        if (!rl->peers[i].used && free_idx < 0) {
+            free_idx = i;
+        }
+        if (rl->peers[i].used &&
+            rl->peers[i].last_sent_us < rl->peers[oldest_idx].last_sent_us) {
+            oldest_idx = i;
+        }
+    }
+
+    int slot = (free_idx >= 0) ? free_idx : oldest_idx;
+    rl->peers[slot].tx_node_id = tx_node_id;
+    rl->peers[slot].last_sent_us = now_us;
+    rl->peers[slot].used = true;
+    rl->last_global_us = now_us;
+    return true;
+}
+
 /* ==========================================================================
  * ESP32-S3 runtime streaming ring, UDP sender, serial dumper & sweep task
  * ========================================================================== */
@@ -244,7 +293,12 @@ static bool s_udp_enabled = false;
 static uint64_t s_seq_counter = 0ULL;
 static uint32_t s_rx_total = 0u;
 static uint32_t s_ring_drops = 0u;
+static uint32_t s_rate_drops = 0u;
 static uint32_t s_udp_sent = 0u;
+static volatile bool s_ht_only = false;
+static volatile uint32_t s_peer_min_us = AQUILA_DEFAULT_PEER_MIN_US;
+static volatile uint32_t s_global_min_us = AQUILA_DEFAULT_GLOBAL_MIN_US;
+static aquila_rate_limiter_t s_rl;
 
 typedef struct {
     uint8_t ch;
@@ -361,6 +415,9 @@ static void aquila_stream_task(void *arg)
         (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(10));
 
         while (pop_ring_slot(&slot)) {
+            if (s_ht_only && slot.pkt.sig_mode != 1u) {
+                continue;
+            }
             const int8_t *iq = NULL;
             uint16_t n_sc = 0u;
             int16_t sc_off = 0;
@@ -399,11 +456,15 @@ static void aquila_stream_task(void *arg)
             }
 
             if (s_udp_enabled && s_udp_fd >= 0) {
-                ssize_t sent = sendto(s_udp_fd, wire_buf, wire_len, 0,
-                                      (const struct sockaddr *)&s_udp_dst,
-                                      sizeof(s_udp_dst));
-                if (sent == (ssize_t)wire_len) {
-                    s_udp_sent++;
+                if (aquila_rl_allow(&s_rl, frame.tx_node_id, esp_timer_get_time())) {
+                    ssize_t sent = sendto(s_udp_fd, wire_buf, wire_len, 0,
+                                          (const struct sockaddr *)&s_udp_dst,
+                                          sizeof(s_udp_dst));
+                    if (sent == (ssize_t)wire_len) {
+                        s_udp_sent++;
+                    }
+                } else {
+                    s_rate_drops++;
                 }
             }
 
@@ -492,9 +553,10 @@ esp_err_t aquila_stream_start(const char *udp_ip, uint16_t udp_port)
         return err;
     }
 
+    aquila_rl_init(&s_rl, s_peer_min_us, s_global_min_us);
     s_stream_running = true;
     if (s_stream_task == NULL) {
-        if (xTaskCreate(&aquila_stream_task, "aquila_csi", 4096, NULL, 6, &s_stream_task) != pdPASS) {
+        if (xTaskCreate(&aquila_stream_task, "aquila_csi", 4096, NULL, 4, &s_stream_task) != pdPASS) {
             s_stream_running = false;
             return ESP_ERR_NO_MEM;
         }
@@ -559,6 +621,20 @@ void aquila_stream_set_loop_ccw(bool ccw)
     printf("csi loop: %s\n", ccw ? "CCW (flags|=0x02)" : "CW (flags&=~0x02)");
 }
 
+void aquila_stream_set_rate_limit(uint32_t peer_ms, uint32_t global_ms)
+{
+    s_peer_min_us = peer_ms * 1000u;
+    s_global_min_us = global_ms * 1000u;
+    aquila_rl_init(&s_rl, s_peer_min_us, s_global_min_us);
+    printf("csi rate: peer_min=%" PRIu32 "ms global_min=%" PRIu32 "ms\n", peer_ms, global_ms);
+}
+
+void aquila_stream_set_ht_only(bool ht_only)
+{
+    s_ht_only = ht_only;
+    printf("csi filter: %s\n", ht_only ? "ht-only" : "all");
+}
+
 void aquila_stream_request_dump(uint32_t count)
 {
     if (count == 0u) {
@@ -617,12 +693,17 @@ void aquila_stream_print_status(void)
         gain_idx = phy_s3_get_rx_gain();
     }
 #endif
-    printf("csi status: enabled=%d rx=%" PRIu32 " drops=%" PRIu32 " udp_sent=%" PRIu32
+    printf("csi status: enabled=%d rx=%" PRIu32 " drops=%" PRIu32 " rate_drops=%" PRIu32
+           " udp_sent=%" PRIu32 " filter=%s rate=%" PRIu32 "/%" PRIu32 "ms"
            " sweep=%d sweep_id=%" PRIu32 " loop=%s gain=%s(%u) free_dma=%lu B\n",
            openmac_csi_is_enabled() ? 1 : 0,
            s_rx_total,
            s_ring_drops,
+           s_rate_drops,
            s_udp_sent,
+           s_ht_only ? "ht" : "all",
+           s_peer_min_us / 1000u,
+           s_global_min_us / 1000u,
            (int)s_sweep_mode,
            s_sweep_id,
            s_loop_ccw ? "CCW" : "CW",

@@ -106,12 +106,35 @@ void aquila_select_csi_slice(const openmac_csi_packet_t *pkt,
  */
 uint16_t aquila_node_id_from_mac(const uint8_t mac[6]);
 
+/* Per-peer and global UDP rate limiter to prevent multi-node mesh feedback storms */
+#define AQUILA_RL_MAX_PEERS            8u
+#define AQUILA_DEFAULT_PEER_MIN_US     40000u  /* 25 Hz max per TX peer */
+#define AQUILA_DEFAULT_GLOBAL_MIN_US   15000u  /* 66 Hz max total UDP TX */
+
+typedef struct {
+    uint16_t tx_node_id;
+    int64_t  last_sent_us;
+    bool     used;
+} aquila_rl_entry_t;
+
+typedef struct {
+    aquila_rl_entry_t peers[AQUILA_RL_MAX_PEERS];
+    int64_t           last_global_us;
+    uint32_t          peer_min_us;
+    uint32_t          global_min_us;
+} aquila_rate_limiter_t;
+
+void aquila_rl_init(aquila_rate_limiter_t *rl, uint32_t peer_min_us, uint32_t global_min_us);
+bool aquila_rl_allow(aquila_rate_limiter_t *rl, uint16_t tx_node_id, int64_t now_us);
+
 #ifndef OPENMAC_CSI_HOST_TEST
 esp_err_t aquila_stream_start(const char *udp_ip, uint16_t udp_port);
 esp_err_t aquila_stream_stop(void);
 esp_err_t aquila_stream_set_gain_lock(bool enable, int gain_idx);
 esp_err_t aquila_stream_set_sweep(aquila_sweep_mode_t mode);
 void aquila_stream_set_loop_ccw(bool ccw);
+void aquila_stream_set_rate_limit(uint32_t peer_ms, uint32_t global_ms);
+void aquila_stream_set_ht_only(bool ht_only);
 void aquila_stream_request_dump(uint32_t count);
 esp_err_t aquila_stream_send_probe(bool ht40, uint32_t count);
 void aquila_stream_print_status(void);

@@ -395,6 +395,7 @@ static void cli_print_help(void) {
         "  iperf <-s|-c <ip>> [-u] [-t <sec>] | iperf stop\n"
         "  csi on [ip] [port] | off | status | dump [n]\n"
         "  csi gain lock <idx>|auto | sweep ht20|ht40|off | loop on|off\n"
+        "  csi rate <peer_ms> [global_ms] | filter ht|all | probe [ht20|ht40] [n]\n"
         "  ota status | confirm\n"
         "  reboot\n");
 }
@@ -689,8 +690,20 @@ static void cli_handle_line(char *line) {
             bool ht40 = (argc >= 3 && strcmp(argv[2], "ht40") == 0);
             uint32_t cnt = (argc >= 4) ? (uint32_t)atoi(argv[3]) : 4u;
             (void)aquila_stream_send_probe(ht40, cnt);
+        } else if (strcmp(argv[1], "rate") == 0 && argc >= 3) {
+            uint32_t peer_ms = (uint32_t)atoi(argv[2]);
+            uint32_t global_ms = (argc >= 4) ? (uint32_t)atoi(argv[3]) : (peer_ms / 2u);
+            aquila_stream_set_rate_limit(peer_ms, global_ms);
+        } else if (strcmp(argv[1], "filter") == 0 && argc >= 3) {
+            if (strcmp(argv[2], "ht") == 0) {
+                aquila_stream_set_ht_only(true);
+            } else if (strcmp(argv[2], "all") == 0) {
+                aquila_stream_set_ht_only(false);
+            } else {
+                printf("usage: csi filter ht|all\n");
+            }
         } else {
-            printf("usage: csi on [ip] [port] | off | status | dump [n] | gain lock <idx>|auto | sweep ht20|ht40|off | loop on|off\n");
+            printf("usage: csi on [ip] [port] | off | status | dump [n] | gain lock <idx>|auto | sweep ht20|ht40|off | loop on|off | rate <peer_ms> [global_ms] | filter ht|all\n");
         }
     } else if (strcmp(argv[0], "ota") == 0 && argc >= 2) {
         if (strcmp(argv[1], "status") == 0) {

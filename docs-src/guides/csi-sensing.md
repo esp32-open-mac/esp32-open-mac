@@ -34,12 +34,15 @@ Run CSI capture and streaming from the serial bench console (`CONFIG_OPENMAC_BEN
 | `csi gain` | `lock <idx>\|auto` | Lock ESP32-S3 RX AGC to `idx` (`0..80`) or restore automatic gain control. |
 | `csi sweep` | `ht20\|ht40\|off` | Run a 5-hop HT20 or 3-hop HT40 stepped-band RFPLL sweep (`40 ms` dwell per hop). |
 | `csi loop` | `on\|off` | Set or clear the `loop_ccw` (`0x02`) header flag for bidirectional closure sweeps. |
+| `csi rate` | `<peer_ms> [global_ms]` | Set minimum UDP send interval per TX peer and globally (default `40 ms` / `15 ms`) to prevent mesh feedback storms. |
+| `csi filter` | `ht\|all` | Restrict CSI streaming to 802.11n HT frames (`ht`) or accept all OFDM/HT frames (`all`, default). |
 | `csi probe` | `[ht20\|ht40] [count]` | Transmit broadcast HT20 or HT40 MCS0 sounding frames (default `4`, max `32`). |
 
 ```text title="Start gain-locked AQCI v1.1 streaming over mesh"
+csi filter ht
+csi rate 50 20
 csi on 192.168.10.1 9100
 csi gain lock 40
-csi sweep ht20
 csi status
 ```
 

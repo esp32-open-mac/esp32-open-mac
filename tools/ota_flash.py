@@ -93,7 +93,17 @@ def http_request(
         hdrs = dict(headers or {})
         if body or method == "POST":
             hdrs.setdefault("Content-Length", str(len(body)))
-        conn.request(method, path, body=body, headers=hdrs)
+        if len(body) > 4096:
+            conn.putrequest(method, path)
+            for k, v in hdrs.items():
+                conn.putheader(k, v)
+            conn.endheaders()
+            mv = memoryview(body)
+            for off in range(0, len(body), 4096):
+                conn.send(mv[off : off + 4096])
+                time.sleep(0.01)
+        else:
+            conn.request(method, path, body=body, headers=hdrs)
         resp = conn.getresponse()
         data = resp.read().decode("utf-8", "replace")
         return resp.status, data
@@ -101,7 +111,7 @@ def http_request(
         conn.close()
 
 
-def fetch_status(host: str, port: int, timeout: float = 5.0) -> dict:
+def fetch_status(host: str, port: int, timeout: float = 8.0) -> dict:
     status, body = http_request(host, port, "GET", "/status", timeout=timeout)
     if status != 200:
         raise RuntimeError(f"GET /status returned {status}: {body.strip()}")
