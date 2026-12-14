@@ -29,10 +29,6 @@
 #include "esp_private/phy.h"
 #include "phy_init_data.h"
 #include "esp_private/periph_ctrl.h"
-/* Decoupled from proprietary esp_wifi / esp_coex blobs */
-#if 0
-#include "esp_private/wifi.h"
-#endif
 #include "esp_rom_crc.h"
 #include "esp_rom_sys.h"
 
@@ -55,11 +51,6 @@
 #if SOC_PHY_CALIBRATION_CLOCK_IS_INDEPENDENT
 #include "esp_private/esp_modem_clock.h"
 #include "soc/periph_defs.h"
-#endif
-
-#if CONFIG_IDF_TARGET_ESP32
-/* Decoupled from proprietary libnet80211.a / libcoexist.a */
-/* extern wifi_mac_time_update_cb_t s_wifi_mac_time_update_cb; */
 #endif
 
 static const char* TAG = "phy_init";

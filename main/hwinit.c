@@ -20,11 +20,6 @@ static const char *TAG = "hwinit";
 #if CONFIG_IDF_TARGET_ESP32
 #define IC_MAC_INIT_REGISTER   _MMIO_DWORD(0x3ff73cb8)
 #define HWINIT_MAC_BITMASK_084 _MMIO_DWORD(0x3ff73084)
-
-/* Closed-source symbols from ESP32 libpp.a */
-void hal_init(void);
-void ic_enable_rx(void);
-void hal_mac_tsf_reset(uint8_t a);
 #elif CONFIG_IDF_TARGET_ESP32S3
 #define IC_MAC_INIT_REGISTER   _MMIO_DWORD(0x60033ca0)
 #define HWINIT_MAC_BITMASK_084 _MMIO_DWORD(0x60033084)
@@ -38,33 +33,10 @@ void esp_wifi_internal_update_mac_time_openmac(uint32_t diff) {
     g_wifi_mac_time_delta_openmac += diff;
 }
 
-static inline void phy_update_wifi_mac_time(bool en_clock_stopped, int64_t now) {
-    static uint32_t s_common_clock_disable_time = 0;
-
-    if (en_clock_stopped) {
-        s_common_clock_disable_time = (uint32_t)now;
-    } else {
-        if (s_common_clock_disable_time) {
-            uint32_t diff = (uint32_t)((uint64_t)now - s_common_clock_disable_time);
-            esp_wifi_internal_update_mac_time_openmac(diff);
-            s_common_clock_disable_time = 0;
-        }
-    }
-}
-
 static void esp_phy_enable_openmac(void) {
-#if CONFIG_IDF_TARGET_ESP32
-    int64_t phy_timestamp = esp_timer_get_time();
-    phy_update_wifi_mac_time(false, phy_timestamp);
-    esp_phy_common_clock_enable();
-    esp_phy_load_cal_and_init();
-    coex_bt_high_prio();
-#else
-    (void)phy_update_wifi_mac_time;
-    /* Enable PHY, load/run RF calibration, start PLL tracking, and enable Wi-Fi BB/RF path */
+    /* Enable PHY, load/run RF calibration, and enable Wi-Fi BB/RF path */
     esp_phy_enable(PHY_MODEM_WIFI);
     phy_wifi_enable_set(1);
-#endif
 }
 
 static void ic_mac_init_openmac(void) {
@@ -74,6 +46,126 @@ static void ic_mac_init_openmac(void) {
     IC_MAC_INIT_REGISTER &= ~0x00ff1000U;
 #endif
 }
+
+#if CONFIG_IDF_TARGET_ESP32
+/* Open-source ESP32 MAC/WDEV initialisation (zero libpp.a blob) */
+void hal_init_esp32(void) {
+    /* Clear sleep/power-gating bits */
+    _MMIO_DWORD(0x3ff73c00) &= ~0xf0U;
+
+    /* Mask and clear all MAC DMA and TX queue interrupts during initialisation */
+    _MMIO_DWORD(0x3ff73c44) = 0U;
+    _MMIO_DWORD(0x3ff73c4c) = 0xffffffffU;
+    _MMIO_DWORD(0x3ff73cbc) = 0xffffffffU;
+    _MMIO_DWORD(0x3ff73cc4) = 0xffffffffU;
+
+    /* Initialise RX policy slots 0..3 */
+    for (int i = 0; i < 4; i++) {
+        volatile uint32_t *pol = _MMIO_ADDR(0x3ff730d8 + (uint32_t)(4 * i));
+        *pol = (*pol | 0x40U) & ~0x20U;
+    }
+
+    _MMIO_DWORD(0x3ff73100) &= 0xffffU;
+    _MMIO_DWORD(0x3ff73104) &= 0xffffU;
+    _MMIO_DWORD(0x3ff73108) &= 0xffffU;
+    _MMIO_DWORD(0x3ff7310c) &= 0xffffU;
+    _MMIO_DWORD(0x3ff73100) |= (1U << 24) | (1U << 26);
+    _MMIO_DWORD(0x3ff73104) |= (1U << 24) | (1U << 26);
+
+    _MMIO_DWORD(0x3ff73114) &= ~0xf0U;
+    _MMIO_DWORD(0x3ff73118) = ((_MMIO_DWORD(0x3ff73118) | (1U << 31)) & 0xf00fffffU) | (27U << 20);
+
+    _MMIO_DWORD(0x3ff73c10) = (_MMIO_DWORD(0x3ff73c10) & 0xfffff000U) | 0xf0U | (1U << 31) | (1U << 30);
+    _MMIO_DWORD(0x3ff73c14) = (_MMIO_DWORD(0x3ff73c14) & 0xfffff000U) | 0xf0U;
+    _MMIO_DWORD(0x3ff73c18) = (_MMIO_DWORD(0x3ff73c18) & 0xfffff000U) | 0xf0U;
+    _MMIO_DWORD(0x3ff732b8) |= 0x2U;
+    _MMIO_DWORD(0x3ff73084) &= 0x7fffffffU;
+
+    /* Reset per-slot RX policy bits (slots 0..3) */
+    for (int i = 0; i < 4; i++) {
+        volatile uint32_t *pol = _MMIO_ADDR(0x3ff730d8 + (uint32_t)(4 * i));
+        *pol = (*pol | 0x5U) & 0xfffff6ffU;
+    }
+
+    /* Reset RX DMA base descriptor before setup_rx_chain() configures descriptors */
+    _MMIO_DWORD(0x3ff73080) &= 0xffffff00U;
+    _MMIO_DWORD(0x3ff73088) = 0U;
+
+    /* Configure Block Ack / RX window table (0x3ff73120..0x3ff7316c) */
+    _MMIO_DWORD(0x3ff73120) = 0x23006U;
+    _MMIO_DWORD(0x3ff7313c) = 0x608U;
+    _MMIO_DWORD(0x3ff73158) = 0xffffU;
+    _MMIO_DWORD(0x3ff73124) = 0x23006U;
+    _MMIO_DWORD(0x3ff73140) = 0x808U;
+    _MMIO_DWORD(0x3ff7315c) = 0xffffU;
+    _MMIO_DWORD(0x3ff73128) = 0x23006U;
+    _MMIO_DWORD(0x3ff73144) = 0x8e88U;
+    _MMIO_DWORD(0x3ff73160) = 0xffffU;
+    _MMIO_DWORD(0x3ff7312c) = 0x2301cU;
+    _MMIO_DWORD(0x3ff73148) = 0x44004300U;
+    _MMIO_DWORD(0x3ff73164) = 0xffffffffU;
+    _MMIO_DWORD(0x3ff73130) = 0x2301cU;
+    _MMIO_DWORD(0x3ff7314c) = 0x43004400U;
+    _MMIO_DWORD(0x3ff73168) = 0xffffffffU;
+    _MMIO_DWORD(0x3ff73134) = 0x23011U;
+    _MMIO_DWORD(0x3ff73150) = 0x1U;
+    _MMIO_DWORD(0x3ff7316c) = 0xffU;
+    _MMIO_DWORD(0x3ff7311c) |= (63U << 8) | 126U;
+    _MMIO_DWORD(0x3ff7309c) |= (1U << 27);
+
+    /* Configure basic rate table & hardware auto-ACK rates */
+    _MMIO_DWORD(0x3ff73418) = 0U;
+    _MMIO_DWORD(0x3ff7340c) = 0x19191919U;
+    _MMIO_DWORD(0x3ff73410) = 0x90a0bU;
+    _MMIO_DWORD(0x3ff73414) = 0x50100U;
+    _MMIO_DWORD(0x3ff73404) = 0x90a0bU;
+    _MMIO_DWORD(0x3ff73408) = 0x50100U;
+
+    /* Reset hardware crypto key table so unconfigured slots default to software CCMP */
+    _MMIO_DWORD(0x3ff73800) = 0U;
+    _MMIO_DWORD(0x3ff73804) = 0U;
+    _MMIO_DWORD(0x3ff73808) = 0U;
+    _MMIO_DWORD(0x3ff7380c) = 0U;
+    _MMIO_DWORD(0x3ff73810) = 0U;
+    _MMIO_DWORD(0x3ff73814) = 0U;
+    _MMIO_DWORD(0x3ff73840) = 0U;
+
+    _MMIO_DWORD(0x3ff732a8) = (_MMIO_DWORD(0x3ff732a8) & ~0x7U) | 0x20U;
+
+    /* Enable MAC DMA RX/TX/error interrupts and configure MAC mode registers */
+    _MMIO_DWORD(0x3ff73c44) = 0x19a879e0U;
+    _MMIO_DWORD(0x3ff7309c) = (_MMIO_DWORD(0x3ff7309c) & 0xffffff00U) | 0x1U;
+    _MMIO_DWORD(0x3ff7309c) = (_MMIO_DWORD(0x3ff7309c) & 0xffff00ffU) | 0x200U;
+    _MMIO_DWORD(0x3ff7309c) |= (1U << 20);
+}
+
+void ic_enable_rx_esp32(void) {
+    HWINIT_MAC_BITMASK_084 |= 0x80000000U;
+}
+
+void hal_mac_tsf_reset_esp32(uint8_t mode) {
+    if (mode == 0) {
+        _MMIO_DWORD(0x3ff75034) &= 0x3fffffffU;
+        uint32_t now = (uint32_t)esp_timer_get_time();
+        _MMIO_DWORD(0x3ff75010) = now;
+        _MMIO_DWORD(0x3ff75014) = now;
+        _MMIO_DWORD(0x3ff7500c) |= 0x20U;
+        _MMIO_DWORD(0x3ff75034) |= 0xc0000000U;
+    } else if (mode == 1) {
+        _MMIO_DWORD(0x3ff75028) &= 0x7fffffffU;
+        _MMIO_DWORD(0x3ff75010) = 0U;
+        _MMIO_DWORD(0x3ff75014) = 0U;
+        _MMIO_DWORD(0x3ff7500c) |= 0x10U;
+        _MMIO_DWORD(0x3ff75028) |= (1U << 31);
+
+        _MMIO_DWORD(0x3ff75034) &= 0x7fffffffU;
+        _MMIO_DWORD(0x3ff75010) = 0U;
+        _MMIO_DWORD(0x3ff75014) = 0U;
+        _MMIO_DWORD(0x3ff7500c) |= 0x20U;
+        _MMIO_DWORD(0x3ff75034) |= (1U << 31);
+    }
+}
+#endif
 
 #if CONFIG_IDF_TARGET_ESP32S3
 /* Open-source ESP32-S3 MAC/WDEV initialisation (zero libpp.a blob) */
@@ -86,9 +178,11 @@ static void hal_init_s3(void) {
     /* Clear sleep/power-gating bits (hal_enable_mac: 0x60033c00 &= ~0xf0) */
     _MMIO_DWORD(0x60033c00) &= ~0xf0U;
 
-    /* Mask and clear all MAC DMA interrupts during initialisation */
+    /* Mask and clear all MAC DMA and TX queue interrupts during initialisation */
     _MMIO_DWORD(0x60033c34) = 0U;
     _MMIO_DWORD(0x60033c40) = 0xffffffffU;
+    _MMIO_DWORD(0x60033ca4) = 0xffffffffU;
+    _MMIO_DWORD(0x60033cac) = 0xffffffffU;
 
     /* mac_txrx_init */
     _MMIO_DWORD(0x60033c6c) |= 0x8080a000U;
@@ -133,7 +227,7 @@ static void hal_init_s3(void) {
     _MMIO_DWORD(0x60033080) &= 0xffffff00U;
     _MMIO_DWORD(0x60033088) = 0U;
 
-    /* mac_last_rxbuf_init */
+    /* mac_last_rxbuf_init (BA / RX window table, HT20/HT40 ready) */
     _MMIO_DWORD(0x60033120) = 0x23006U;
     _MMIO_DWORD(0x6003313c) = 0x608U;
     _MMIO_DWORD(0x60033158) = 0xffffU;
@@ -163,8 +257,8 @@ static void hal_init_s3(void) {
     _MMIO_DWORD(0x60033404) = 0x90a0bU;
     _MMIO_DWORD(0x60033408) = 0x50100U;
 
-    /* Disable hardware crypto engine so software CCMP-128 handles all
-     * unicast/multicast Data and PMF Management frames without HW key-miss drops. */
+    /* Reset hardware crypto key table control registers to disabled state;
+     * M2 enables individual slots via rs_hw_crypto_set_key(). */
     _MMIO_DWORD(0x60033800) = 0U;
     _MMIO_DWORD(0x60033804) = 0U;
     _MMIO_DWORD(0x60033808) = 0U;
@@ -217,7 +311,7 @@ static void hal_mac_tsf_reset_s3(uint8_t mode) {
 
 void hal_mac_tsf_reset_openmac(uint8_t mode) {
 #if CONFIG_IDF_TARGET_ESP32
-    hal_mac_tsf_reset(mode);
+    hal_mac_tsf_reset_esp32(mode);
 #elif CONFIG_IDF_TARGET_ESP32S3
     hal_mac_tsf_reset_s3(mode);
 #endif
@@ -230,15 +324,12 @@ static void wifi_hw_start_openmac(void) {
     esp_phy_enable_openmac();
 
     periph_module_reset(PERIPH_WIFI_MODULE);
-#if CONFIG_IDF_TARGET_ESP32
-    coex_bt_high_prio();
-#endif
     HWINIT_MAC_BITMASK_084 &= 0x7fffffffU;
 
     ic_mac_init_openmac();
 #if CONFIG_IDF_TARGET_ESP32
-    hal_init();
-    ic_enable_rx();
+    hal_init_esp32();
+    ic_enable_rx_esp32();
 #elif CONFIG_IDF_TARGET_ESP32S3
     /* RX is enabled in hardware.c after setup_rx_chain() configures WIFI_BASE_RX_DSCR */
     hal_init_s3();

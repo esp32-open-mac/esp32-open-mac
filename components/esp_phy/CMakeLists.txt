@@ -4,8 +4,8 @@ if(${idf_target} STREQUAL "linux")
     return() # This component is not supported by the POSIX/Linux simulator
 endif()
 
-if(NOT idf_target STREQUAL "esp32s3")
-    message(FATAL_ERROR "Unsupported IDF_TARGET '${idf_target}': proprietary PHY blobs were removed; only esp32s3 has open-source PHY support.")
+if(NOT (idf_target STREQUAL "esp32" OR idf_target STREQUAL "esp32s3"))
+    message(FATAL_ERROR "Unsupported IDF_TARGET '${idf_target}': proprietary PHY blobs were removed; only esp32 and esp32s3 have open-source PHY support.")
 endif()
 
 if(CONFIG_ESP_PHY_ENABLED)
@@ -16,11 +16,23 @@ if(CONFIG_ESP_PHY_ENABLED)
         "src/phy_common.c"
         "src/phy_init.c"
         "${idf_target}/phy_init_data.c"
-        "src/esp32s3/phy_s3_reg_i2c.c"
-        "src/esp32s3/phy_s3_rfpll_freq.c"
-        "src/esp32s3/phy_s3_cal.c"
-        "src/esp32s3/phy_s3_init.c"
     )
+
+    if(idf_target STREQUAL "esp32s3")
+        list(APPEND srcs
+            "src/esp32s3/phy_s3_reg_i2c.c"
+            "src/esp32s3/phy_s3_rfpll_freq.c"
+            "src/esp32s3/phy_s3_cal.c"
+            "src/esp32s3/phy_s3_init.c"
+        )
+    elseif(idf_target STREQUAL "esp32")
+        list(APPEND srcs
+            "src/esp32/phy_esp32_reg_i2c.c"
+            "src/esp32/phy_esp32_rfpll.c"
+            "src/esp32/phy_esp32_cal.c"
+            "src/esp32/phy_esp32_init.c"
+        )
+    endif()
 
     if(CONFIG_BT_ENABLED OR CONFIG_IEEE802154_ENABLED)
         list(APPEND srcs "src/btbb_init.c")

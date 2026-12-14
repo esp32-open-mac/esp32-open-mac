@@ -10,13 +10,15 @@
    <h1>esp32-open-mac</h1>
 
 .. meta::
-   :description: Blob-free open-source Wi-Fi MAC and encrypted IEEE 802.11s SAE mesh firmware for the ESP32-S3.
+   :description: Blob-free open-source Rust 802.11 MAC, open PHY and Wi-Fi stack for ESP32-S3 and ESP32.
 
-Open-source Wi-Fi MAC and encrypted IEEE 802.11s mesh firmware for the ESP32-S3 with zero proprietary binary blobs. It forks `esp32-open-mac/esp32-open-mac <https://github.com/esp32-open-mac/esp32-open-mac>`_ and replaces the vendored ``esp_phy`` and ``esp_wifi`` static archives with open C code patched onto the ESP32-S3 mask ROM.
+Open-source Wi-Fi MAC and PHY firmware for ESP32-S3 and ESP32 with zero proprietary binary blobs (``CONFIG_APP_NO_BLOBS=y``). It forks `esp32-open-mac/esp32-open-mac <https://github.com/esp32-open-mac/esp32-open-mac>`_ and replaces the vendored ``esp_phy`` and ``esp_wifi`` static archives with a complete IEEE 802.11 MAC layer in Rust, clean-room ``esp_wifi`` IDF APIs, and open C PHY code patched onto silicon mask ROM.
 
-Two ESP32-S3 boards run SAE peering, AMPE AES-SIV key exchange, CCMP-128 data frames, PMF, HWMP routing and DHCP against an OpenWrt ``mac80211`` and ``wpa_supplicant`` mesh router. Unicast data currently transmits at a fixed 6 Mbps legacy OFDM rate, without rate control or A-MPDU aggregation.
+The Rust MAC implements STA (Open, WPA2-PSK, WPA3-SAE), SoftAP (Open, WPA2-PSK), and AP+STA concurrency. It also handles encrypted IEEE 802.11s mesh with SAE Group 19, AMPE AES-SIV, PMF BIP-CMAC-128, HWMP with RANN, PERR recovery, proxy updates, and channel switching. Plus it supports 802.11n HT20/HT40, dynamic MCS0 to MCS7 rate control, A-MPDU / Block Ack, and hardware CCMP-128 offload for STA and SoftAP data frames (mesh data frames use software CCMP).
 
-`Build and flash`_ · `Configuration`_ · `Test`_ · `Layout`_ · `Licence`_
+ESP32-S3 is verified on hardware against an OpenWrt ``mac80211`` router and in host tests. Legacy ESP32 is verified by blob-free compilation, linker-map checks, and host MMIO unit tests because no physical ESP32 board is on the test bench.
+
+`Build and flash`_ · `ESPHome`_ · `Configuration`_ · `Test`_ · `Layout`_ · `Licence`_
 
 .. raw:: html
 
@@ -24,7 +26,7 @@ Two ESP32-S3 boards run SAE peering, AMPE AES-SIV key exchange, CCMP-128 data fr
      <tr align="left"><th>Warning</th></tr>
      <tr><td>
 
-Only the ``esp32s3`` target builds blob-free (``CONFIG_APP_NO_BLOBS=y``). Configuring for plain ``esp32`` stops with a CMake error because its vendored ``libphy.a``, ``librtc.a`` and ``libpp.a`` archives were removed. Change ``CONFIG_OPENMAC_MESH_PASSPHRASE`` from ``openmac-test-mesh`` before you deploy hardware outside a test bench.
+Change ``CONFIG_OPENMAC_MESH_PASSPHRASE`` from ``openmac-test-mesh`` before you deploy hardware outside a test bench.
 
 .. raw:: html
 
@@ -42,30 +44,55 @@ Only the ``esp32s3`` target builds blob-free (``CONFIG_APP_NO_BLOBS=y``). Config
 Build and flash
 ---------------
 
-You need ESP-IDF v5.5.2 and an ESP32-S3 board connected over USB-Serial/JTAG. No Rust toolchain is required because ``sdkconfig.defaults`` selects the C MAC backend (``CONFIG_OPENMAC_MAC_BACKEND_C=y``).
+You need ESP-IDF v5.5.2 and the ``+esp`` Xtensa Rust toolchain from ``espup`` (with ``xtensa-esp-elf-clang`` and ``LIBCLANG_PATH``). Build either ``esp32s3`` or ``esp32`` with zero blobs:
 
 .. code-block:: sh
 
    source "$IDF_PATH/export.sh"
-   idf.py set-target esp32s3
-   idf.py build
-   idf.py -p /dev/ttyACM0 flash monitor
+   source "$HOME/export-esp.sh"
 
-On boot the console prints the open PHY version and peer state:
+   # ESP32-S3
+   idf.py -B build_s3 -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.esp32s3" build
+   idf.py -B build_s3 -p /dev/ttyACM0 flash monitor
 
-.. code-block:: text
+   # Legacy ESP32
+   idf.py -B build_esp32 -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.esp32" build
 
-   I (312) main: esp32-open-mac starting (PHY version: 711,open-s3)
-   I (485) openmac_mesh: 802.11s mesh MAC started (id='openmac-mesh', ch=1, sae=1, h2e=1, pmf=1, ...)
-   I (1920) openmac_mesh: Mesh peer ... ESTAB (peers=1)
-
-Check the linker map to confirm no proprietary Espressif archives linked into the image:
+Check the linker map and ``components/`` tree to confirm zero proprietary Espressif archives are present or linked:
 
 .. code-block:: sh
 
-   grep -E 'lib(phy|rtc|pp|net80211|core|coexist|mesh|smartconfig|espnow|btbb|btdm_app)\.a' build/esp32-open-mac.map
+   grep -E 'lib(phy|rtc|pp|net80211|core|coexist|mesh|smartconfig|espnow|btbb|btdm_app)\.a' build_s3/esp32-open-mac.map
+   grep -E 'lib(phy|rtc|pp|net80211|core|coexist|mesh|smartconfig|espnow|btbb|btdm_app)\.a' build_esp32/esp32-open-mac.map
+   find components -type f \( -name '*.a' -o -name '*.bin' \)
 
-The command produces no output on a clean build.
+All three commands produce no output on a clean tree.
+
+|
+
+.. raw:: html
+
+   <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/rule/end-dark.svg"><img alt="" src="https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/rule/end-light.svg" width="50%"></picture></p>
+
+|
+
+ESPHome
+-------
+
+The ``openmac_wifi`` external component lives in `belikh/esphome-components <https://github.com/belikh/esphome-components>`_ and wires ``esp_wifi``, ``esp_phy``, ``80211_mac_rust``, and the HAL into ESPHome ``esp-idf`` builds with ``CONFIG_APP_NO_BLOBS=y``. Ready-to-compile device configurations sit in `esphome/esp32s3-openmac.yaml <esphome/esp32s3-openmac.yaml>`_ and `esphome/esp32-openmac.yaml <esphome/esp32-openmac.yaml>`_.
+
+.. code-block:: yaml
+
+   external_components:
+     - source: github://belikh/esphome-components
+       components: [openmac_wifi]
+
+   openmac_wifi:
+     ht: true
+     ampdu: true
+     hw_crypto: true
+
+Run ``esphome compile esphome/esp32s3-openmac.yaml`` with ESP-IDF v5.5.2 and the ``+esp`` Rust toolchain sourced. Root `esp32-wifi.yaml <esp32-wifi.yaml>`_ is the ``svdtools`` SVD register patch for ``esp32.svd`` and stays separate from ESPHome.
 
 |
 
@@ -110,8 +137,16 @@ Configuration
    :width: 20
 .. |sliders-d| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/sliders-dark.svg#gh-dark-mode-only
    :width: 20
+.. |rust-l| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/rust-light.svg#gh-light-mode-only
+   :width: 20
+.. |rust-d| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/rust-dark.svg#gh-dark-mode-only
+   :width: 20
+.. |esp-l| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/esphome-light.svg#gh-light-mode-only
+   :width: 20
+.. |esp-d| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/esphome-dark.svg#gh-dark-mode-only
+   :width: 20
 
-Set options with ``idf.py menuconfig`` under *OpenMAC Network & Mesh Configuration* and *OpenMAC 802.11s Mesh Configuration*, or pass a defaults overlay with ``-D SDKCONFIG_DEFAULTS``.
+Set startup defaults with ``idf.py menuconfig`` under *OpenMAC Network & Mesh Configuration*, or switch modes at runtime over the serial console CLI (``mode``, ``sta``, ``connect``, ``ap``, ``scan``, ``chan``, ``mesh``, ``ping``) and ``esp_wifi`` APIs.
 
 .. list-table::
    :header-rows: 1
@@ -121,51 +156,46 @@ Set options with ``idf.py menuconfig`` under *OpenMAC Network & Mesh Configurati
      - Type
      - Default
      - Purpose
-   * - |tag-l| |tag-d| ``CONFIG_OPENMAC_MESH_ID``
-     - string
-     - ``openmac-mesh``
-     - 802.11s Mesh ID advertised in beacons and matched on peer discovery.
+   * - |wifi-l| |wifi-d| ``CONFIG_OPENMAC_DEFAULT_MODE``
+     - choice
+     - Mesh
+     - Selects boot mode: Mesh, STA, AP, or AP+STA.
    * - |signal-l| |signal-d| ``CONFIG_OPENMAC_MESH_CHANNEL``
      - int
      - ``1``
-     - 2.4 GHz channel (1 to 13) configured at startup.
-   * - |lock-l| |lock-d| ``CONFIG_OPENMAC_MESH_SAE_ENABLE``
+     - Startup 2.4 GHz primary channel (1 to 13).
+   * - |pulse-l| |pulse-d| ``CONFIG_OPENMAC_HT_ENABLE``
      - bool
      - ``y``
-     - Enables SAE Group 19 authentication, AMPE AES-SIV and CCMP-128.
+     - Enables 802.11n HT20, MCS0 to MCS7 rate control, and HT IEs.
+   * - |pulse-l| |pulse-d| ``CONFIG_OPENMAC_HT40_ENABLE``
+     - bool
+     - ``n``
+     - Enables 40 MHz HT40 channel width when supported by the peer.
+   * - |sliders-l| |sliders-d| ``CONFIG_OPENMAC_AMPDU_ENABLE``
+     - bool
+     - ``y``
+     - Enables TX A-MPDU aggregation and RX Block Ack reordering.
+   * - |lock-l| |lock-d| ``CONFIG_OPENMAC_HW_CRYPTO_ENABLE``
+     - bool
+     - ``y``
+     - Enables hardware CCMP-128 key slots for pairwise unicast STA and SoftAP data with software fallback. Mesh data frames always use software CCMP.
+   * - |tag-l| |tag-d| ``CONFIG_OPENMAC_MESH_ID``
+     - string
+     - ``openmac-mesh``
+     - 802.11s Mesh ID advertised in beacons and matched on peering.
    * - |key-l| |key-d| ``CONFIG_OPENMAC_MESH_PASSPHRASE``
      - string
      - ``openmac-test-mesh``
-     - Pre-shared SAE passphrase for mesh peering.
+     - Pre-shared SAE passphrase for encrypted 802.11s peering.
    * - |shield-l| |shield-d| ``CONFIG_OPENMAC_MESH_PMF_ENABLE``
      - bool
      - ``y``
-     - Negotiates Management Frame Protection with CCMP-128 and MGTK/IGTK.
-   * - |wifi-l| |wifi-d| ``CONFIG_OPENMAC_MESH_DHCP``
-     - choice
-     - static IP
-     - Switches ``openmac_mesh`` from static ``192.168.10.2/24`` to a DHCP client.
-   * - |pulse-l| |pulse-d| ``CONFIG_OPENMAC_MESH_PING_TARGET``
-     - string
-     - empty
-     - Optional IPv4 address pinged automatically after the node gets an IP.
+     - Negotiates Management Frame Protection with CCMP-128 and BIP-CMAC-128.
    * - |sliders-l| |sliders-d| ``CONFIG_OPENMAC_COEX_PTI_ENABLE``
      - bool
-     - ``y``
-     - Enables ESP32-S3 hardware Packet Traffic Arbitration (PTI) registers.
-
-To build one shared DHCP image for multiple boards, pass a defaults overlay:
-
-.. code-block:: sh
-
-   cat > sdkconfig.mesh_dhcp <<'EOF'
-   CONFIG_OPENMAC_MESH_DHCP=y
-   CONFIG_OPENMAC_MESH_PING_TARGET="192.168.10.1"
-   EOF
-
-   idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.esp32s3;sdkconfig.mesh_dhcp" build
-
-Each node registers a hostname derived from the last two octets of its MAC address (``esp32-openmac-<4hex>``).
+     - ``y`` (S3)
+     - Programs hardware Packet Traffic Arbitration registers on ESP32-S3.
 
 |
 
@@ -178,21 +208,23 @@ Each node registers a hostname derived from the last two octets of its MAC addre
 Test
 ----
 
-Run the host test suite with AddressSanitizer and UndefinedBehaviorSanitizer enabled. The suite compiles the mesh protocol engine, coexistence PTI logic and ESP32-S3 PHY helpers against the MbedTLS sources inside ``$IDF_PATH``:
+Run both the Rust MAC simulation suite and the C host suite (ASan and UBSan enabled):
 
 .. code-block:: sh
 
-   cmake -S tests/host -B build_host -DIDF_PATH="$IDF_PATH"
-   cmake --build build_host
-   ctest --test-dir build_host --output-on-failure
+   # Rust MAC unit and simulation tests
+   IDF_PATH=/path/to/esp-idf cargo test --manifest-path components/80211_mac_rust/rust_crate/Cargo.toml
 
-All eight suites print ``100% tests passed out of 8``: ``test_mesh_frame``, ``test_sae_crypto``, ``test_mesh_peering``, ``test_mesh_hwmp``, ``test_mesh_fwd``, ``test_challenger_regression``, ``test_coex_pti`` and ``test_phy_s3``.
+   # C host unit tests (test_coex_pti, test_phy_s3, test_phy_esp32, test_hardware_mmio, test_esp_wifi_shim)
+   cmake -S tests/host -B build_host -DIDF_PATH="$IDF_PATH"
+   cmake --build build_host -j
+   ctest --test-dir build_host --output-on-failure
 
 .. raw:: html
 
    <details><summary><b>OpenWrt 802.11s peer configuration</b></summary>
 
-Configure a 2.4 GHz ``mac80211`` mesh interface on OpenWrt (tested on an MT7622 router running OpenWrt 25.12-SNAPSHOT with ``wpad-mesh-mbedtls`` or ``wpad-mesh-openssl``):
+Configure a 2.4 GHz ``mac80211`` mesh interface on OpenWrt (``wpad-mesh-mbedtls`` or ``wpad-mesh-openssl``):
 
 .. code-block:: sh
 
@@ -268,24 +300,26 @@ Layout
 
 .. list-table::
    :header-rows: 1
-   :widths: 32 68
+   :widths: 34 66
 
    * - Path
      - Contents
-   * - |topology-l| |topology-d| ``components/openmac_mesh/``
-     - IEEE 802.11s engine: framing, SAE Group 19 (H2E and Hunting-and-Pecking), AMPE AES-SIV, CCMP-128, PMF, HWMP and 3/4-address forwarding.
-   * - |signal-l| |signal-d| ``components/esp_phy/src/esp32s3/``
-     - Open-source ESP32-S3 PHY implementation: I2C register access, RFPLL channel tuning, calibration and mask ROM patch registration.
-   * - |wifi-l| |wifi-d| ``main/hwinit.c``, ``main/hardware.c``
-     - ESP32-S3 Wi-Fi MAC bring-up, TX/RX DMA rings, hardware MAC filters and channel switching.
-   * - |sliders-l| |sliders-d| ``main/coex.c``, ``main/coex_pti.c``
-     - Hardware PTI coexistence driver for RX, auto-ACK and per-frame TX arbitration.
-   * - |router-l| |router-d| ``main/mac.c``, ``main/main.c``
-     - Custom ``esp_netif`` driver, static and DHCP IPv4 setup, IP event handling and optional ICMP self-test.
+   * - |rust-l| |rust-d| ``components/80211_mac_rust/``
+     - Complete Rust 802.11 MAC (STA, AP, AP+STA, 802.11s mesh, SAE/AMPE/RSNA, rate control, A-MPDU/BA), C–Rust FFI, and MbedTLS crypto FFI.
+   * - |signal-l| |signal-d| ``components/esp_phy/``
+     - Open-source PHY implementations for ``esp32s3`` and ``esp32`` with mask ROM bindings.
+   * - |wifi-l| |wifi-d| ``components/esp_wifi/``
+     - Clean-room ``esp_wifi`` and ``esp_netif`` compatibility layer for standalone apps and ESPHome.
+   * - |router-l| |router-d| ``main/``
+     - MAC/WDEV hardware bring-up (``hwinit.c``), DMA/TX/RX/crypto driver (``hardware.c``), PTI coex (``coex*.c``), netif glue, and serial CLI.
+   * - |esp-l| |esp-d| ``esphome/``
+     - ESPHome ``esp-idf`` configs referencing ``openmac_wifi`` in ``belikh/esphome-components``.
    * - |check-l| |check-d| ``tests/host/``
-     - Host CMake test suite and ESP-IDF stubs running eight test binaries under ASan and UBSan.
+     - Host CMake test suite running PHY, coex, hardware MMIO, and ``esp_wifi`` shim tests under ASan and UBSan.
+   * - |topology-l| |topology-d| ``docs-src/``, ``docs/``
+     - Project documentation built with ``jupiter-docs`` and published to ``docs.jupiter.au``.
    * - |file-l| |file-d| ``license/BLOB_AUDIT.md``
-     - Full inventory of deleted proprietary archives, mask ROM symbols and retained Apache-2.0 files.
+     - Inventory of removed proprietary archives, mask ROM bindings, and open-source replacements.
 
 |
 
@@ -298,9 +332,9 @@ Layout
 Licence
 -------
 
-Original project code is under the MIT licence; see `license/LICENSE.md <license/LICENSE.md>`_. Retained Espressif component headers and minimal wrappers keep their Apache-2.0 licence notices in `license/LICENSE.esp32-wifi-lib.txt <license/LICENSE.esp32-wifi-lib.txt>`_, and `license/BLOB_AUDIT.md <license/BLOB_AUDIT.md>`_ records every removed binary archive.
+Original project code is under the MIT licence; see `license/LICENSE.md <license/LICENSE.md>`_. Clean-room ``esp_wifi`` wrappers and retained Espressif component headers keep their Apache-2.0 notices in `license/LICENSE.esp32-wifi-lib.txt <license/LICENSE.esp32-wifi-lib.txt>`_, and `license/BLOB_AUDIT.md <license/BLOB_AUDIT.md>`_ records every removed binary archive.
 
-Upstream hardware documentation and the initial ESP32 driver come from `esp32-open-mac/esp32-open-mac <https://github.com/esp32-open-mac/esp32-open-mac>`_ and the `open-source ESP32 Wi-Fi MAC write-up <https://zeus.ugent.be/blog/23-24/open-source-esp32-wifi-mac/>`_.
+Full guides and reference pages live in `docs/index.md <docs/index.md>`_ and on `docs.jupiter.au <https://docs.jupiter.au/esp32-open-mac/>`_. Upstream hardware documentation comes from `esp32-open-mac/esp32-open-mac <https://github.com/esp32-open-mac/esp32-open-mac>`__ and the `open-source ESP32 Wi-Fi MAC write-up <https://zeus.ugent.be/blog/23-24/open-source-esp32-wifi-mac/>`_.
 
 |
 

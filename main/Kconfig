@@ -1,12 +1,24 @@
 menu "OpenMAC Network & Mesh Configuration"
 
-    config OPENMAC_MODE_MESH
-        bool "Enable IEEE 802.11s Mesh netif mode"
-        default y if OPENMAC_MAC_BACKEND_C
-        default n
+    choice OPENMAC_DEFAULT_MODE
+        prompt "Default Wi-Fi operating mode"
+        default OPENMAC_MODE_MESH
         help
-            When enabled, registers a single openmac_mesh L2 network interface
-            bound to hardware filter slot 0 instead of the legacy STA + AP netifs.
+            Select the default IEEE 802.11 operating mode started at boot.
+            The mode can also be changed at runtime via esp_wifi_set_mode().
+
+        config OPENMAC_MODE_MESH
+            bool "IEEE 802.11s Mesh"
+
+        config OPENMAC_MODE_STA
+            bool "Station (STA)"
+
+        config OPENMAC_MODE_AP
+            bool "SoftAP (AP)"
+
+        config OPENMAC_MODE_APSTA
+            bool "Station + SoftAP (AP+STA)"
+    endchoice
 
     config OPENMAC_MESH_CHANNEL
         int "Default Wi-Fi channel"
@@ -15,58 +27,209 @@ menu "OpenMAC Network & Mesh Configuration"
         help
             Initial 2.4 GHz Wi-Fi channel configured on startup.
 
-    choice OPENMAC_MESH_IP_MODE
-        prompt "Mesh IPv4 configuration"
-        depends on OPENMAC_MODE_MESH
-        default OPENMAC_MESH_STATIC_IP
+    config OPENMAC_HT_ENABLE
+        bool "Enable 802.11n HT (MCS0-MCS7)"
+        default y
         help
-            Choose whether the openmac_mesh netif uses a static IPv4 address or DHCP client.
+            Enable 802.11n High Throughput (HT) capabilities, MCS rate control,
+            and HT Capabilities / Operation Information Elements.
 
-        config OPENMAC_MESH_STATIC_IP
-            bool "Static IPv4 address"
-
-        config OPENMAC_MESH_DHCP
-            bool "DHCP client"
-    endchoice
-
-    config OPENMAC_MESH_IP
-        string "Static IPv4 address"
-        depends on OPENMAC_MODE_MESH && OPENMAC_MESH_STATIC_IP
-        default "192.168.10.2"
-
-    config OPENMAC_MESH_NETMASK
-        string "Static IPv4 netmask"
-        depends on OPENMAC_MODE_MESH && OPENMAC_MESH_STATIC_IP
-        default "255.255.255.0"
-
-    config OPENMAC_MESH_GATEWAY
-        string "Static IPv4 gateway"
-        depends on OPENMAC_MODE_MESH && OPENMAC_MESH_STATIC_IP
-        default "192.168.10.1"
-
-    config OPENMAC_MESH_PING_TARGET
-        string "Optional ICMP ping target IPv4 (empty = disabled)"
-        depends on OPENMAC_MODE_MESH
-        default ""
+    config OPENMAC_HT40_ENABLE
+        bool "Enable 40 MHz channel bandwidth (HT40)"
+        depends on OPENMAC_HT_ENABLE
+        default n
         help
-            Optional IPv4 address to ping automatically once the mesh link comes up.
-            Leave empty to disable automatic ping self-test traffic.
+            Enable 40 MHz HT40 operation when supported by the peer/AP.
 
-    config OPENMAC_MESH_PING_COUNT
-        int "ICMP ping request count (0 = infinite)"
-        depends on OPENMAC_MODE_MESH
-        range 0 1000
-        default 20
+    config OPENMAC_AMPDU_ENABLE
+        bool "Enable A-MPDU aggregation and Block Ack"
+        depends on OPENMAC_HT_ENABLE
+        default y
         help
-            Number of ICMP echo requests sent per ping session (0 for infinite).
+            Enable TX A-MPDU frame aggregation and RX Block Ack reordering.
 
-    config OPENMAC_MESH_PING_INTERVAL_MS
-        int "ICMP ping interval (ms)"
-        depends on OPENMAC_MODE_MESH
-        range 50 10000
-        default 500
+    config OPENMAC_HW_CRYPTO_ENABLE
+        bool "Enable hardware CCMP-128 offload"
+        default y
         help
-            Interval between ICMP echo requests in milliseconds.
+            Use ESP32/ESP32-S3 hardware CCMP-128 key slots for pairwise
+            unicast STA and SoftAP data frames with automatic software
+            fallback. Mesh data frames (four-address) always use software
+            CCMP.
+
+    menu "802.11s Mesh Settings"
+
+        config OPENMAC_MESH_ID
+            string "802.11s Mesh ID"
+            default "openmac-mesh"
+            help
+                Network Mesh ID (up to 32 bytes) advertised in Mesh Beacons and
+                matched during peer discovery.
+
+        config OPENMAC_MESH_SAE_ENABLE
+            bool "Enable SAE (WPA3-Mesh) authentication and CCMP-128 encryption"
+            default y
+            help
+                When enabled, peers authenticate using IEEE 802.11s SAE (Group 19
+                NIST P-256) and protect mesh frames with AMPE AES-SIV and CCMP-128.
+                Disable only for unencrypted open-mesh diagnostics.
+
+        config OPENMAC_MESH_PASSPHRASE
+            string "SAE Mesh Passphrase"
+            depends on OPENMAC_MESH_SAE_ENABLE
+            default "openmac-test-mesh"
+            help
+                Development test passphrase for SAE peer authentication. Override
+                via menuconfig or sdkconfig before deploying to production hardware.
+
+        config OPENMAC_MESH_H2E
+            bool "Enable SAE Hash-to-Element (H2E)"
+            depends on OPENMAC_MESH_SAE_ENABLE
+            default y
+            help
+                Use SAE Hash-to-Element (status 126, SSWU) when initiating SAE
+                authentication while still accepting Hunting-and-Pecking peers.
+
+        config OPENMAC_MESH_PMF_ENABLE
+            bool "Enable Protected Management Frames (PMF / BIP-CMAC-128)"
+            depends on OPENMAC_MESH_SAE_ENABLE
+            default y
+            help
+                Negotiate Management Frame Protection (MFPC=1) and protect unicast
+                HWMP/MPM Close/Deauth frames with CCMP-128 and broadcast HWMP
+                frames with BIP-CMAC-128 (IGTK).
+
+        config OPENMAC_MESH_BEACON_INTERVAL_TU
+            int "Mesh Beacon Interval (TU)"
+            range 20 1000
+            default 100
+            help
+                Interval between transmitted 802.11s Mesh Beacons in Time Units
+                (1 TU = 1024 microseconds).
+
+        config OPENMAC_MESH_ROOT_MODE
+            bool "Enable HWMP Root Announcement (RANN) mode"
+            default n
+            help
+                Advertise proactive Root Announcements (RANN) in 802.11s mesh mode.
+
+        config OPENMAC_MESH_RANN_INTERVAL_MS
+            int "HWMP RANN interval (ms)"
+            depends on OPENMAC_MESH_ROOT_MODE
+            range 500 60000
+            default 5000
+            help
+                Interval between proactive HWMP Root Announcements in milliseconds.
+
+        choice OPENMAC_MESH_IP_MODE
+            prompt "Mesh IPv4 configuration"
+            default OPENMAC_MESH_STATIC_IP
+            help
+                Choose whether the openmac_mesh netif uses a static IPv4 address or DHCP client.
+
+            config OPENMAC_MESH_STATIC_IP
+                bool "Static IPv4 address"
+
+            config OPENMAC_MESH_DHCP
+                bool "DHCP client"
+        endchoice
+
+        config OPENMAC_MESH_IP
+            string "Static IPv4 address"
+            depends on OPENMAC_MESH_STATIC_IP
+            default "192.168.10.2"
+
+        config OPENMAC_MESH_NETMASK
+            string "Static IPv4 netmask"
+            depends on OPENMAC_MESH_STATIC_IP
+            default "255.255.255.0"
+
+        config OPENMAC_MESH_GATEWAY
+            string "Static IPv4 gateway"
+            depends on OPENMAC_MESH_STATIC_IP
+            default "192.168.10.1"
+
+        config OPENMAC_MESH_PING_TARGET
+            string "Optional ICMP ping target IPv4 (empty = disabled)"
+            default ""
+            help
+                Optional IPv4 address to ping automatically once the mesh link comes up.
+                Leave empty to disable automatic ping self-test traffic.
+
+        config OPENMAC_MESH_PING_COUNT
+            int "ICMP ping request count (0 = infinite)"
+            range 0 1000
+            default 20
+            help
+                Number of ICMP echo requests sent per ping session (0 for infinite).
+
+        config OPENMAC_MESH_PING_INTERVAL_MS
+            int "ICMP ping interval (ms)"
+            range 50 10000
+            default 500
+            help
+                Interval between ICMP echo requests in milliseconds.
+
+    endmenu
+
+    menu "Default STA & SoftAP Settings"
+
+        config OPENMAC_STA_SSID
+            string "Default STA SSID"
+            default "openmac-sta"
+
+        config OPENMAC_STA_PASSPHRASE
+            string "Default STA Passphrase (empty = Open)"
+            default ""
+
+        choice OPENMAC_STA_AUTH
+            prompt "Default STA Authentication Mode"
+            default OPENMAC_STA_AUTH_AUTO
+
+            config OPENMAC_STA_AUTH_AUTO
+                bool "Auto (WPA2/WPA3 when passphrase set)"
+
+            config OPENMAC_STA_AUTH_OPEN
+                bool "Open"
+
+            config OPENMAC_STA_AUTH_WPA2
+                bool "WPA2-PSK"
+
+            config OPENMAC_STA_AUTH_WPA3
+                bool "WPA3-SAE"
+        endchoice
+
+        config OPENMAC_STA_AUTO_CONNECT
+            bool "Auto-connect STA on startup (when in STA/AP+STA mode)"
+            default n
+
+        config OPENMAC_AP_SSID
+            string "Default SoftAP SSID"
+            default "esp32-open-mac"
+
+        config OPENMAC_AP_PASSPHRASE
+            string "Default SoftAP Passphrase (empty = Open)"
+            default ""
+
+        choice OPENMAC_AP_AUTH
+            prompt "Default SoftAP Authentication Mode"
+            default OPENMAC_AP_AUTH_OPEN
+
+            config OPENMAC_AP_AUTH_OPEN
+                bool "Open"
+
+            config OPENMAC_AP_AUTH_WPA2
+                bool "WPA2-PSK"
+        endchoice
+
+    endmenu
+
+    config OPENMAC_BENCH_CLI
+        bool "Enable lightweight serial bench CLI"
+        default y
+        help
+            Enables a small non-blocking serial command parser on stdin for
+            runtime mode switching, scanning, STA/AP/Mesh config, and ping.
 
     menu "Coexistence & PTI"
 

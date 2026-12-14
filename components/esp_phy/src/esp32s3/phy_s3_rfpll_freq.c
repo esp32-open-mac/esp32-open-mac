@@ -528,7 +528,8 @@ IRAM_ATTR void ram_pll_vol_cal(void)
 
 IRAM_ATTR void ram_write_pll_cap(uint16_t cap)
 {
-    g_phyFuns->i2c_writeReg(98, 1, 5, (uint8_t)(cap & 0xffu));
+    /* Reg 1 holds OR_PLL_CAP[7:0] (reg 5 is read-only cap readback). */
+    g_phyFuns->i2c_writeReg(98, 1, 1, (uint8_t)(cap & 0xffu));
     g_phyFuns->i2c_writeReg_Mask(98, 1, 2, 4, 4, (uint8_t)(cap >> 8));
 }
 

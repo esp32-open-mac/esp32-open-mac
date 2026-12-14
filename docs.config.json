@@ -1,0 +1,24 @@
+{
+  "project": "esp32-open-mac",
+  "id": "esp32-open-mac",
+  "description": "Blob-free open-source Rust 802.11 MAC, clean-room Wi-Fi API, and open PHY for ESP32-S3 and ESP32.",
+  "icon": "wifi",
+  "version": "1.0.0",
+  "repo": "https://github.com/belikh/esp32-open-mac",
+  "siteUrl": "https://docs.jupiter.au",
+  "mainUrl": "https://jupiter.au",
+  "author": "belikh",
+  "hero": "spot/wifi-sensing",
+  "glossary": {
+    "A-MPDU": "Aggregated MAC Protocol Data Unit: multiple QoS data subframes packed under one Block Ack agreement.",
+    "AMPE": "Authenticated Mesh Peering Exchange: IEEE 802.11s peering state machine protected by AES-SIV keys derived from SAE.",
+    "CCMP-128": "AES-128 Counter Mode with CBC-MAC Protocol used to encrypt and authenticate IEEE 802.11 data and management frames.",
+    "HWMP": "Hybrid Wireless Mesh Protocol: on-demand and proactive Layer 2 path selection protocol for IEEE 802.11s meshes.",
+    "MAC": "Medium Access Control: Layer 2 sublayer that handles framing, association, security, rate control, and channel access.",
+    "PHY": "Physical Layer: radio baseband, RFPLL tuning, and calibration routines interfacing with silicon mask ROM.",
+    "PMF": "Management Frame Protection (IEEE 802.11w): protects unicast management frames with CCMP-128 and broadcast management frames with BIP-CMAC-128.",
+    "PTI": "Packet Traffic Arbitration: hardware priority signalling between Wi-Fi and Bluetooth on ESP32-S3.",
+    "RANN": "Root Announcement: periodic HWMP frame flooded by a root mesh node to build proactive tree paths.",
+    "SAE": "Simultaneous Authentication of Equals: password-authenticated Diffie-Hellman key exchange on NIST P-256 (Group 19)."
+  }
+}

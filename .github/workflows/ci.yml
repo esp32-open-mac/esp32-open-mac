@@ -1,0 +1,286 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  ESP_IDF_VERSION: v5.5.2
+
+jobs:
+  hygiene-and-docs:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+
+      - name: Verify zero binary blobs in components
+        run: |
+          set -euo pipefail
+          blobs=$(find components -type f \( -name '*.a' -o -name '*.bin' \))
+          if [ -n "$blobs" ]; then
+            echo "::error::Proprietary or binary blobs found under components/:"
+            printf '%s\n' "$blobs"
+            exit 1
+          fi
+
+      - name: Verify repository hygiene
+        run: |
+          set -euo pipefail
+          personal_path="/home/""io"
+          if git grep -n -F "$personal_path" -- ':!license/BLOB_AUDIT.md'; then
+            echo "::error::Personal home path found in repository"
+            exit 1
+          fi
+          if git grep -n -E '192\.168\.1\.[0-9]+' -- ':!tests/'; then
+            echo "::error::LAN IP address found in repository"
+            exit 1
+          fi
+
+      - name: Check README reStructuredText syntax
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet docutils
+          rst2html5 --strict README.rst >/dev/null
+
+      - name: Run jupiter-docs checks
+        run: |
+          set -euo pipefail
+          docs_dir="$RUNNER_TEMP/jupiter-docs"
+          git clone --depth 1 https://github.com/belikh/docs.git "$docs_dir"
+          npm --prefix "$docs_dir" ci --silent
+          npm --prefix "$docs_dir" run update:design
+          export JUPITER_DESIGN_DIR="$docs_dir/vendor/design"
+          "$docs_dir/node_modules/.bin/jupiter-docs" voice --strict README.rst
+          "$docs_dir/node_modules/.bin/jupiter-docs" check
+          "$docs_dir/node_modules/.bin/jupiter-docs" build --check
+
+  host-tests:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install host build dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build gcc g++ libclang-dev
+
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        id: cache-idf-src
+        with:
+          path: ~/.cache/esp-idf-src
+          key: esp-idf-src-${{ env.ESP_IDF_VERSION }}
+
+      - name: Fetch ESP-IDF sources for MbedTLS
+        if: steps.cache-idf-src.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.cache"
+          git clone --depth 1 --branch "$ESP_IDF_VERSION" --filter=blob:none --sparse \
+            https://github.com/espressif/esp-idf.git "$HOME/.cache/esp-idf-src"
+          git -C "$HOME/.cache/esp-idf-src" sparse-checkout set components/mbedtls
+
+      - name: Run Rust MAC host unit and simulation tests
+        env:
+          IDF_PATH: ${{ github.workspace }}/../.esp-idf-link
+        run: |
+          set -euo pipefail
+          ln -sfn "$HOME/.cache/esp-idf-src" "$IDF_PATH"
+          cargo test --manifest-path components/80211_mac_rust/rust_crate/Cargo.toml
+
+      - name: Run C host unit tests under ASan and UBSan
+        env:
+          IDF_PATH: ${{ github.workspace }}/../.esp-idf-link
+        run: |
+          set -euo pipefail
+          ln -sfn "$HOME/.cache/esp-idf-src" "$IDF_PATH"
+          cmake -S tests/host -B build_host -DIDF_PATH="$IDF_PATH"
+          cmake --build build_host -j
+          ctest --test-dir build_host --output-on-failure
+
+  firmware-build:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [esp32s3, esp32]
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install ESP-IDF system prerequisites
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            git wget flex bison gperf python3 python3-pip python3-venv cmake ninja-build \
+            ccache libffi-dev libssl-dev dfu-util libusb-1.0-0 curl
+
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        id: cache-idf-tools
+        with:
+          path: |
+            ~/esp/esp-idf
+            ~/.espressif
+            ~/.rustup
+            ~/.cargo/bin
+          key: idf-${{ env.ESP_IDF_VERSION }}-espup-v1
+
+      - name: Install ESP-IDF and Xtensa +esp Rust toolchain
+        if: steps.cache-idf-tools.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/esp"
+          git clone --depth 1 --branch "$ESP_IDF_VERSION" --recursive --shallow-submodules \
+            https://github.com/espressif/esp-idf.git "$HOME/esp/esp-idf"
+          "$HOME/esp/esp-idf/install.sh" esp32,esp32s3
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal
+          export PATH="$HOME/.cargo/bin:$PATH"
+          cargo install espup --locked
+          espup install --targets esp32,esp32s3 --export-file "$HOME/export-esp.sh"
+
+      - name: Ensure export-esp.sh exists
+        run: |
+          set -euo pipefail
+          if [ ! -f "$HOME/export-esp.sh" ]; then
+            export PATH="$HOME/.cargo/bin:$PATH"
+            espup install --targets esp32,esp32s3 --export-file "$HOME/export-esp.sh"
+          fi
+
+      - name: Build zero-blob firmware (${{ matrix.target }})
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:$PATH"
+          # shellcheck disable=SC1091
+          source "$HOME/export-esp.sh"
+          # shellcheck disable=SC1091
+          source "$HOME/esp/esp-idf/export.sh"
+          idf.py -B "build_${{ matrix.target }}" \
+            -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.defaults.${{ matrix.target }}" \
+            build
+
+      - name: Verify zero proprietary blobs in linker map (${{ matrix.target }})
+        run: |
+          set -euo pipefail
+          map_file="build_${{ matrix.target }}/esp32-open-mac.map"
+          if grep -E 'lib(phy|rtc|pp|net80211|core|coexist|mesh|smartconfig|espnow|btbb|btdm_app)\.a' "$map_file"; then
+            echo "::error::Proprietary archive linked in $map_file"
+            exit 1
+          fi
+          blobs=$(find components -type f \( -name '*.a' -o -name '*.bin' \))
+          if [ -n "$blobs" ]; then
+            echo "::error::Binary blobs found under components/"
+            exit 1
+          fi
+
+  esphome-check:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ESP-IDF system prerequisites
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            git wget flex bison gperf cmake ninja-build ccache libffi-dev libssl-dev \
+            dfu-util libusb-1.0-0 curl
+
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        id: cache-idf-tools
+        with:
+          path: |
+            ~/esp/esp-idf
+            ~/.espressif
+            ~/.rustup
+            ~/.cargo/bin
+          key: idf-${{ env.ESP_IDF_VERSION }}-espup-v1
+
+      - name: Install ESP-IDF and Xtensa +esp Rust toolchain
+        if: steps.cache-idf-tools.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/esp"
+          git clone --depth 1 --branch "$ESP_IDF_VERSION" --recursive --shallow-submodules \
+            https://github.com/espressif/esp-idf.git "$HOME/esp/esp-idf"
+          "$HOME/esp/esp-idf/install.sh" esp32,esp32s3
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal
+          export PATH="$HOME/.cargo/bin:$PATH"
+          cargo install espup --locked
+          espup install --targets esp32,esp32s3 --export-file "$HOME/export-esp.sh"
+
+      - name: Ensure export-esp.sh exists
+        run: |
+          set -euo pipefail
+          if [ ! -f "$HOME/export-esp.sh" ]; then
+            export PATH="$HOME/.cargo/bin:$PATH"
+            espup install --targets esp32,esp32s3 --export-file "$HOME/export-esp.sh"
+          fi
+
+      - name: Validate and compile ESPHome configuration
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet esphome idf-component-manager esp-idf-kconfig esptool "esp-idf-size<2"
+          printf 'wifi_ssid: "ci-test-ssid"\nwifi_password: "ci-test-password"\n' > esphome/secrets.yaml
+          trap 'rm -f esphome/secrets.yaml' EXIT
+          export PATH="$HOME/.cargo/bin:$PATH"
+          # shellcheck disable=SC1091
+          source "$HOME/export-esp.sh"
+          # shellcheck disable=SC1091
+          source "$HOME/esp/esp-idf/export.sh"
+          esphome config esphome/esp32s3-openmac.yaml
+          esphome config esphome/esp32-openmac.yaml
+          esphome compile esphome/esp32s3-openmac.yaml
+          map_file="esphome/.esphome/build/esp32s3-openmac/build/esp32s3-openmac.map"
+          if grep -E 'lib(phy|rtc|pp|net80211|core|coexist|mesh|smartconfig|espnow|btbb|btdm_app)\.a' "$map_file"; then
+            echo "::error::Proprietary archive linked in $map_file"
+            exit 1
+          fi

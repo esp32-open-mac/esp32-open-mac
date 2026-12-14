@@ -2862,12 +2862,17 @@ void tx_pwctrl_init_cal(uint8_t mode, uint8_t *a, uint8_t *b, uint8_t *c)
     } else {
         c[0] = tgt_tbl[0];
     }
-    (void)b;
+    if (b != NULL) {
+        b[0] = c[0];
+    }
 }
 
 void tx_pwctrl_init(void)
 {
     if ((phy_param.phy_status_bits & 0x00100000u) != 0u) {
+        if ((phy_param.raw[0x175] == 0u) && (phy_param.raw[0x172] != 0u)) {
+            phy_param.raw[0x175] = phy_param.raw[0x172];
+        }
         return;
     }
 
@@ -2890,6 +2895,9 @@ void tx_pwctrl_init(void)
 void bt_tx_pwctrl_init(void)
 {
     if ((phy_param.phy_status_bits & 0x8000u) != 0u) {
+        if ((phy_param.raw[0x17c] == 0u) && (phy_param.raw[0x176] != 0u)) {
+            phy_param.raw[0x17c] = phy_param.raw[0x176];
+        }
         return;
     }
 

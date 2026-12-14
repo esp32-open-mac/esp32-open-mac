@@ -1,0 +1,31 @@
+substitutions:
+  device_name: esp32-openmac
+  friendly_name: ESP32 OpenMAC
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  board: esp32dev
+  variant: esp32
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      CONFIG_APP_NO_BLOBS: "y"
+
+external_components:
+  - source: github://belikh/esphome-components
+    components: [openmac_wifi]
+
+openmac_wifi:
+  path: ..
+  ht: true
+  ampdu: true
+  hw_crypto: true
+
+logger:
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password

@@ -1,4 +1,15 @@
 build/
 build_*/
+*.bin
+*.elf
+*.map
 sdkconfig.old
 audit.log
+logs/
+.esphome/
+target/
+secrets.yaml
+esphome/secrets.yaml
+__pycache__/
+*.pyc
+.DS_Store

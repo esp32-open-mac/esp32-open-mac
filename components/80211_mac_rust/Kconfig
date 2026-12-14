@@ -1,20 +1,2 @@
-menu "OpenMAC Stack"
-
-    choice OPENMAC_MAC_BACKEND
-        prompt "802.11 MAC backend"
-        default OPENMAC_MAC_BACKEND_C
-        help
-            Select the 802.11 MAC implementation linked against the hardware layer.
-
-        config OPENMAC_MAC_BACKEND_C
-            bool "C 802.11s mesh MAC (openmac_mesh)"
-            help
-                Use the pure C IEEE 802.11s SAE mesh MAC implementation in components/openmac_mesh.
-
-        config OPENMAC_MAC_BACKEND_RUST
-            bool "Legacy Rust MAC (rust_crate)"
-            help
-                Use the legacy Rust MAC crate (requires the +esp / nightly Rust toolchain).
-    endchoice
-
-endmenu
+# OpenMAC 802.11 Rust MAC component
+# The unified Rust MAC stack (librust_crate.a) is always built and linked.

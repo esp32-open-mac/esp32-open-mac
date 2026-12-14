@@ -1,2 +1,8 @@
-[build]
-targets = ["x86_64-unknown-linux-gnu", "xtensa-esp32-none-elf"]
+[target.xtensa-esp32-none-elf]
+rustflags = []
+
+[target.xtensa-esp32s3-none-elf]
+rustflags = []
+
+[target.x86_64-unknown-linux-gnu]
+rustflags = []
