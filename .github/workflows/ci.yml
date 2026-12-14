@@ -62,7 +62,7 @@ jobs:
       - name: Check README reStructuredText syntax
         run: |
           set -euo pipefail
-          python3 -m pip install --quiet docutils
+          python3 -m pip install --quiet docutils pygments
           rst2html5 --strict README.rst >/dev/null
 
       - name: Run jupiter-docs checks
@@ -104,7 +104,7 @@ jobs:
         id: cache-idf-src
         with:
           path: ~/.cache/esp-idf-src
-          key: esp-idf-src-${{ env.ESP_IDF_VERSION }}
+          key: esp-idf-src-mbedtls-${{ env.ESP_IDF_VERSION }}
 
       - name: Fetch ESP-IDF sources for MbedTLS
         if: steps.cache-idf-src.outputs.cache-hit != 'true'
@@ -114,6 +114,7 @@ jobs:
           git clone --depth 1 --branch "$ESP_IDF_VERSION" --filter=blob:none --sparse \
             https://github.com/espressif/esp-idf.git "$HOME/.cache/esp-idf-src"
           git -C "$HOME/.cache/esp-idf-src" sparse-checkout set components/mbedtls
+          git -C "$HOME/.cache/esp-idf-src" submodule update --init --depth 1 components/mbedtls/mbedtls
 
       - name: Run Rust MAC host unit and simulation tests
         env:
