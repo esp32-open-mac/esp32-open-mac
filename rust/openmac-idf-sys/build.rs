@@ -221,10 +221,14 @@ fn generate_idf_bindings(target: &str, inc_file: &Path, out_dir: &Path) {
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_rom_sys.h"
+#include "esp_wifi_types.h"
+#include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
+#include "lwip/inet.h"
+#include "lwip/sockets.h"
 "#,
     )
     .expect("Failed to write idf_wrapper.h");
@@ -235,9 +239,9 @@ fn generate_idf_bindings(target: &str, inc_file: &Path, out_dir: &Path) {
         .ctypes_prefix("core::ffi")
         .generate_comments(false)
         .layout_tests(false)
-        .allowlist_function(r"(esp_timer_.*|esp_log_write|esp_rom_delay_us|ets_delay_us|heap_caps_.*|xPortEnterCriticalTimeout|vPortExitCritical|xPortInIsrContext|xTaskCreatePinnedToCore|vTaskDelay|vTaskDelete|xTaskGetTickCount|xQueueGenericCreate|xQueueGenericSend|xQueueGenericSendFromISR|xQueueReceive|xQueueSemaphoreTake|uxQueueMessagesWaiting|uxQueueSpacesAvailable|vPortYield)")
-        .allowlist_type(r"(esp_err_t|esp_log_level_t|portMUX_TYPE|spinlock_t|TaskHandle_t|QueueHandle_t|SemaphoreHandle_t|BaseType_t|UBaseType_t|TickType_t)")
-        .allowlist_var(r"(ESP_OK|ESP_FAIL|ESP_ERR_.*|MALLOC_CAP_.*|portTICK_PERIOD_MS|configTICK_RATE_HZ|pdTRUE|pdFALSE|queueQUEUE_TYPE_BASE|queueSEND_TO_BACK)");
+        .allowlist_function(r"(esp_timer_.*|esp_log_write|esp_rom_delay_us|ets_delay_us|heap_caps_.*|xPortEnterCriticalTimeout|vPortExitCritical|xPortInIsrContext|xTaskCreatePinnedToCore|vTaskDelay|vTaskDelete|xTaskGetTickCount|xTaskGenericNotify|ulTaskGenericNotifyTake|xQueueGenericCreate|xQueueGenericSend|xQueueGenericSendFromISR|xQueueReceive|xQueueSemaphoreTake|uxQueueMessagesWaiting|uxQueueSpacesAvailable|vPortYield|lwip_socket|lwip_sendto|lwip_close|ip4addr_aton)")
+        .allowlist_type(r"(esp_err_t|esp_log_level_t|portMUX_TYPE|spinlock_t|TaskHandle_t|QueueHandle_t|SemaphoreHandle_t|BaseType_t|UBaseType_t|TickType_t|eNotifyAction|wifi_csi_config_t|wifi_csi_info_t|wifi_csi_cb_t|sockaddr|sockaddr_in|in_addr|socklen_t)")
+        .allowlist_var(r"(ESP_OK|ESP_FAIL|ESP_ERR_.*|MALLOC_CAP_.*|portTICK_PERIOD_MS|configTICK_RATE_HZ|pdTRUE|pdFALSE|AF_INET|SOCK_DGRAM|IPPROTO_UDP|eIncrement)");
 
     if let Ok(config_dir) = env::var("OPENMAC_CONFIG_DIR") {
         if !config_dir.is_empty() {

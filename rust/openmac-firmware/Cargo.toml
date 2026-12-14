@@ -7,7 +7,9 @@ edition = "2021"
 crate-type = ["staticlib"]
 
 [dependencies]
+openmac-coex = { path = "../openmac-coex" }
 openmac-crypto = { path = "../openmac-crypto" }
+openmac-csi = { path = "../openmac-csi" }
 openmac-idf-sys = { path = "../openmac-idf-sys" }
 rust_crate = { path = "../../components/80211_mac_rust/rust_crate" }
 

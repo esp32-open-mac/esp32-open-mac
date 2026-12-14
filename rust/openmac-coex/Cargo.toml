@@ -1,0 +1,10 @@
+[package]
+name = "openmac-coex"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+openmac-idf-sys = { path = "../openmac-idf-sys" }

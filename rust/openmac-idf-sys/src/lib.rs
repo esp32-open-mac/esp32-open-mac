@@ -1,5 +1,8 @@
 #![cfg_attr(all(not(test), any(target_arch = "xtensa", target_os = "none")), no_std)]
 
+pub const IS_ESP32: bool = cfg!(openmac_target_esp32);
+pub const IS_ESP32S3: bool = cfg!(openmac_target_esp32s3);
+
 pub mod mmio;
 pub mod rtos;
 
