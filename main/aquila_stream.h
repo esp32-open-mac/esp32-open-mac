@@ -57,6 +57,12 @@ typedef enum {
     AQUILA_SWEEP_HT40 = 2, /* 3-hop HT40: Ch 3 (40+), 7 (40+), 11 (40-) */
 } aquila_sweep_mode_t;
 
+typedef enum {
+    AQUILA_FILTER_ALL   = 0,
+    AQUILA_FILTER_HT    = 1,
+    AQUILA_FILTER_PROBE = 2, /* HT + Data-Null (frame_ctrl0 == 0x48) sounding probes only */
+} aquila_filter_mode_t;
+
 typedef struct {
     uint16_t node_id;
     uint16_t boot_epoch;
@@ -134,7 +140,9 @@ esp_err_t aquila_stream_set_gain_lock(bool enable, int gain_idx);
 esp_err_t aquila_stream_set_sweep(aquila_sweep_mode_t mode);
 void aquila_stream_set_loop_ccw(bool ccw);
 void aquila_stream_set_rate_limit(uint32_t peer_ms, uint32_t global_ms);
+void aquila_stream_set_filter(aquila_filter_mode_t mode);
 void aquila_stream_set_ht_only(bool ht_only);
+void aquila_stream_set_beacon_ms(uint32_t interval_ms);
 void aquila_stream_request_dump(uint32_t count);
 esp_err_t aquila_stream_send_probe(bool ht40, uint32_t count);
 void aquila_stream_print_status(void);

@@ -186,6 +186,9 @@ bool openmac_csi_extract_from_dma_buf(uint8_t *dma_buf,
         const uint8_t *mpdu = dma_buf + tail_offset + 4u;
         uint32_t mpdu_avail = (tail_len > 4u) ? (tail_len - 4u) : 0u;
         uint32_t mpdu_len = (sig_len < mpdu_avail) ? (uint32_t)sig_len : mpdu_avail;
+        if (mpdu_len >= 1u) {
+            out_pkt->frame_ctrl0 = mpdu[0];
+        }
         if (mpdu_len >= 10u) {
             memcpy(out_pkt->rx_mac, mpdu + 4u, 6u);
         }

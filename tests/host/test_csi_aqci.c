@@ -147,6 +147,7 @@ static void test_csi_dma_extract_and_compact(void)
     assert(pkt.hw_timestamp_us == 0x12345678u);
     assert(pkt.cfo_hz == 32000);
     assert(pkt.first_word_invalid == false);
+    assert(pkt.frame_ctrl0 == 0x08u);
     assert(pkt.rx_seq == 0x1230u);
     assert(memcmp(pkt.rx_mac, rx_mac, 6u) == 0);
     assert(memcmp(pkt.tx_mac, tx_mac, 6u) == 0);

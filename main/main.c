@@ -395,7 +395,7 @@ static void cli_print_help(void) {
         "  iperf <-s|-c <ip>> [-u] [-t <sec>] | iperf stop\n"
         "  csi on [ip] [port] | off | status | dump [n]\n"
         "  csi gain lock <idx>|auto | sweep ht20|ht40|off | loop on|off\n"
-        "  csi rate <peer_ms> [global_ms] | filter ht|all | probe [ht20|ht40] [n]\n"
+        "  csi rate <peer_ms> [global_ms] | filter probe|ht|all | beacon <ms> | probe [ht20|ht40] [n]\n"
         "  ota status | confirm\n"
         "  reboot\n");
 }
@@ -695,15 +695,19 @@ static void cli_handle_line(char *line) {
             uint32_t global_ms = (argc >= 4) ? (uint32_t)atoi(argv[3]) : (peer_ms / 2u);
             aquila_stream_set_rate_limit(peer_ms, global_ms);
         } else if (strcmp(argv[1], "filter") == 0 && argc >= 3) {
-            if (strcmp(argv[2], "ht") == 0) {
-                aquila_stream_set_ht_only(true);
+            if (strcmp(argv[2], "probe") == 0) {
+                aquila_stream_set_filter(AQUILA_FILTER_PROBE);
+            } else if (strcmp(argv[2], "ht") == 0) {
+                aquila_stream_set_filter(AQUILA_FILTER_HT);
             } else if (strcmp(argv[2], "all") == 0) {
-                aquila_stream_set_ht_only(false);
+                aquila_stream_set_filter(AQUILA_FILTER_ALL);
             } else {
-                printf("usage: csi filter ht|all\n");
+                printf("usage: csi filter probe|ht|all\n");
             }
+        } else if (strcmp(argv[1], "beacon") == 0 && argc >= 3) {
+            aquila_stream_set_beacon_ms((uint32_t)atoi(argv[2]));
         } else {
-            printf("usage: csi on [ip] [port] | off | status | dump [n] | gain lock <idx>|auto | sweep ht20|ht40|off | loop on|off | rate <peer_ms> [global_ms] | filter ht|all\n");
+            printf("usage: csi on [ip] [port] | off | status | dump [n] | gain lock <idx>|auto | sweep ht20|ht40|off | loop on|off | rate <peer_ms> [global_ms] | filter probe|ht|all | beacon <ms>\n");
         }
     } else if (strcmp(argv[0], "ota") == 0 && argc >= 2) {
         if (strcmp(argv[1], "status") == 0) {

@@ -295,10 +295,37 @@ static uint32_t s_rx_total = 0u;
 static uint32_t s_ring_drops = 0u;
 static uint32_t s_rate_drops = 0u;
 static uint32_t s_udp_sent = 0u;
-static volatile bool s_ht_only = false;
+static volatile aquila_filter_mode_t s_filter_mode = AQUILA_FILTER_ALL;
+static volatile uint32_t s_beacon_interval_ms = 0u;
 static volatile uint32_t s_peer_min_us = AQUILA_DEFAULT_PEER_MIN_US;
 static volatile uint32_t s_global_min_us = AQUILA_DEFAULT_GLOBAL_MIN_US;
 static aquila_rate_limiter_t s_rl;
+
+static bool send_one_probe_frame(bool ht40, uint32_t seq_idx)
+{
+    rs_smart_frame_t *f = rs_get_smart_frame(32u);
+    if (f == NULL) {
+        return false;
+    }
+    memset(f->payload, 0, 32u);
+    /* 802.11 Data-Null broadcast sounding probe (FC0 = 0x48) */
+    f->payload[0] = 0x48u;
+    f->payload[1] = 0x00u;
+    memset(f->payload + 4, 0xff, 6u);
+    memcpy(f->payload + 10, iface_1_mac_addr, 6u);
+    memcpy(f->payload + 16, iface_1_mac_addr, 6u);
+    f->payload[22] = (uint8_t)((seq_idx & 0x0fu) << 4);
+    f->payload[23] = (uint8_t)((seq_idx >> 4) & 0xffu);
+    f->payload_length = 28u;
+    f->rate = 0x10u; /* HT MCS0 */
+    f->flags = RS_TX_FLAG_NO_ACK | (ht40 ? RS_TX_FLAG_HT40 : 0u);
+    f->crypto_key_slot = RS_CRYPTO_KEY_SLOT_NONE;
+    if (transmit_80211_frame(f)) {
+        return true;
+    }
+    c_recycle_tx_smart_frame(f);
+    return false;
+}
 
 typedef struct {
     uint8_t ch;
@@ -323,6 +350,13 @@ static void aquila_csi_ext_callback(void *ctx, const openmac_csi_packet_t *pkt)
 {
     (void)ctx;
     if (pkt == NULL || !s_stream_running) {
+        return;
+    }
+    aquila_filter_mode_t fmode = s_filter_mode;
+    if (fmode == AQUILA_FILTER_HT && pkt->sig_mode != 1u) {
+        return;
+    }
+    if (fmode == AQUILA_FILTER_PROBE && (pkt->sig_mode != 1u || pkt->frame_ctrl0 != 0x48u)) {
         return;
     }
 
@@ -409,15 +443,14 @@ static void aquila_stream_task(void *arg)
     static uint8_t wire_buf[AQCI_PREFIX_LEN + OPENMAC_CSI_MAX_BYTES + AQCI_DIRECTED_TRAILER_LEN];
 
     uint32_t hop_idx = 0u;
+    uint32_t beacon_seq = 0u;
     int64_t last_hop_us = esp_timer_get_time();
+    int64_t last_beacon_us = last_hop_us;
 
     while (s_stream_running) {
-        (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(10));
+        (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(5));
 
         while (pop_ring_slot(&slot)) {
-            if (s_ht_only && slot.pkt.sig_mode != 1u) {
-                continue;
-            }
             const int8_t *iq = NULL;
             uint16_t n_sc = 0u;
             int16_t sc_off = 0;
@@ -471,6 +504,16 @@ static void aquila_stream_task(void *arg)
             if (s_dump_remaining > 0u) {
                 s_dump_remaining--;
                 print_aqci_dump(&slot, &frame, wire_buf, wire_len);
+            }
+        }
+
+        /* Autonomous periodic sounding beacon */
+        uint32_t b_ms = s_beacon_interval_ms;
+        if (b_ms > 0u) {
+            int64_t now_us = esp_timer_get_time();
+            if ((now_us - last_beacon_us) >= (int64_t)b_ms * 1000LL) {
+                last_beacon_us = now_us;
+                (void)send_one_probe_frame(false, beacon_seq++);
             }
         }
 
@@ -580,6 +623,7 @@ esp_err_t aquila_stream_stop(void)
     (void)esp_wifi_set_csi(false);
     openmac_csi_register_ext_cb(NULL, NULL);
     s_sweep_mode = AQUILA_SWEEP_OFF;
+    s_beacon_interval_ms = 0u;
     s_dump_remaining = 0u;
     s_stream_running = false;
     if (s_stream_task != NULL) {
@@ -629,10 +673,27 @@ void aquila_stream_set_rate_limit(uint32_t peer_ms, uint32_t global_ms)
     printf("csi rate: peer_min=%" PRIu32 "ms global_min=%" PRIu32 "ms\n", peer_ms, global_ms);
 }
 
+void aquila_stream_set_filter(aquila_filter_mode_t mode)
+{
+    s_filter_mode = mode;
+    const char *name = (mode == AQUILA_FILTER_PROBE) ? "probe"
+                     : (mode == AQUILA_FILTER_HT)    ? "ht"
+                     : "all";
+    printf("csi filter: %s\n", name);
+}
+
 void aquila_stream_set_ht_only(bool ht_only)
 {
-    s_ht_only = ht_only;
-    printf("csi filter: %s\n", ht_only ? "ht-only" : "all");
+    aquila_stream_set_filter(ht_only ? AQUILA_FILTER_HT : AQUILA_FILTER_ALL);
+}
+
+void aquila_stream_set_beacon_ms(uint32_t interval_ms)
+{
+    if (interval_ms > 0u && interval_ms < 10u) {
+        interval_ms = 10u;
+    }
+    s_beacon_interval_ms = interval_ms;
+    printf("csi beacon: %" PRIu32 " ms\n", interval_ms);
 }
 
 void aquila_stream_request_dump(uint32_t count)
@@ -654,27 +715,8 @@ esp_err_t aquila_stream_send_probe(bool ht40, uint32_t count)
     }
     uint32_t sent = 0u;
     for (uint32_t i = 0u; i < count; i++) {
-        rs_smart_frame_t *f = rs_get_smart_frame(32u);
-        if (f == NULL) {
-            break;
-        }
-        memset(f->payload, 0, 32u);
-        /* 802.11 QoS Null / Data broadcast sounding probe */
-        f->payload[0] = 0x48u; /* Type=Data(2), Subtype=Null(4) */
-        f->payload[1] = 0x00u;
-        memset(f->payload + 4, 0xff, 6u);           /* Addr1: broadcast */
-        memcpy(f->payload + 10, iface_1_mac_addr, 6u); /* Addr2: TA */
-        memcpy(f->payload + 16, iface_1_mac_addr, 6u); /* Addr3: BSSID */
-        f->payload[22] = (uint8_t)((i & 0x0fu) << 4);
-        f->payload[23] = (uint8_t)((i >> 4) & 0xffu);
-        f->payload_length = 28u;
-        f->rate = 0x10u; /* HT MCS0 */
-        f->flags = RS_TX_FLAG_NO_ACK | (ht40 ? RS_TX_FLAG_HT40 : 0u);
-        f->crypto_key_slot = RS_CRYPTO_KEY_SLOT_NONE;
-        if (transmit_80211_frame(f)) {
+        if (send_one_probe_frame(ht40, i)) {
             sent++;
-        } else {
-            c_recycle_tx_smart_frame(f);
         }
         vTaskDelay(pdMS_TO_TICKS(15));
     }
@@ -693,15 +735,19 @@ void aquila_stream_print_status(void)
         gain_idx = phy_s3_get_rx_gain();
     }
 #endif
+    const char *fname = (s_filter_mode == AQUILA_FILTER_PROBE) ? "probe"
+                      : (s_filter_mode == AQUILA_FILTER_HT)    ? "ht"
+                      : "all";
     printf("csi status: enabled=%d rx=%" PRIu32 " drops=%" PRIu32 " rate_drops=%" PRIu32
-           " udp_sent=%" PRIu32 " filter=%s rate=%" PRIu32 "/%" PRIu32 "ms"
+           " udp_sent=%" PRIu32 " filter=%s beacon=%" PRIu32 "ms rate=%" PRIu32 "/%" PRIu32 "ms"
            " sweep=%d sweep_id=%" PRIu32 " loop=%s gain=%s(%u) free_dma=%lu B\n",
            openmac_csi_is_enabled() ? 1 : 0,
            s_rx_total,
            s_ring_drops,
            s_rate_drops,
            s_udp_sent,
-           s_ht_only ? "ht" : "all",
+           fname,
+           s_beacon_interval_ms,
            s_peer_min_us / 1000u,
            s_global_min_us / 1000u,
            (int)s_sweep_mode,

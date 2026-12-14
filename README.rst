@@ -130,10 +130,10 @@ On ESP32-S3, ``main/csi.c`` and ``main/aquila_stream.c`` extract raw LLTF and HT
      - Step RFPLL across 80 MHz (5-hop HT20 ``1,4,7,10,13`` or 3-hop HT40 ``5-,9-,13-`` at ``40 ms`` dwell).
    * - |topology-l| |topology-d| ``csi loop on`` / ``off``
      - Toggle the ``AQCI`` v1.1 ``loop_ccw`` flag (``0x02``) for bidirectional closure sweeps.
-   * - |sliders-l| |sliders-d| ``csi rate <peer_ms> [global_ms]`` / ``filter ht|all``
-     - Throttle UDP CSI per TX peer and globally (default ``40 ms`` / ``15 ms``) and optionally filter to HT frames.
-   * - |pulse-l| |pulse-d| ``csi probe [ht20|ht40] [n]`` / ``dump [n]``
-     - Send HT20 or HT40 MCS0 sounding frames or hex-dump encoded ``AQCI`` v1.1 frames to serial.
+   * - |sliders-l| |sliders-d| ``csi rate <peer_ms> [global_ms]`` / ``filter probe|ht|all``
+     - Throttle UDP CSI per TX peer and globally (default ``40 ms`` / ``15 ms``) and filter to sounding probes or HT frames.
+   * - |pulse-l| |pulse-d| ``csi beacon <ms>`` / ``probe [ht20|ht40] [n]`` / ``dump [n]``
+     - Emit autonomous HT20 sounding beacons, burst-send HT20/HT40 MCS0 probes, or hex-dump ``AQCI`` v1.1 frames to serial.
 
 |
 

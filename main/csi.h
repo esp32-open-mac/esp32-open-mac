@@ -69,6 +69,7 @@ typedef struct {
     uint16_t csi_len;              /* Raw CSI byte count (2 * n_subcarriers) */
     uint8_t  tx_mac[6];            /* Transmitter MAC (802.11 Address 2) */
     uint8_t  rx_mac[6];            /* Receiver MAC (802.11 Address 1) */
+    uint8_t  frame_ctrl0;          /* 802.11 Frame Control byte 0 (0x48 = Data-Null probe) */
     uint16_t rx_seq;               /* 802.11 sequence control word */
     int16_t  rx_gain_db_q4;        /* Receiver AGC gain in Q4 fixed-point dB */
     int32_t  cfo_hz;               /* Hardware carrier frequency offset in Hz */
