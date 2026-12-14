@@ -20,12 +20,14 @@ High-throughput features run across STA, AP, and mesh modes:
 - Dynamic MCS0 to MCS7 and legacy rate control driven by hardware TX status feedback
 - TX A-MPDU batch aggregation and RX Block Ack session reordering
 - Hardware CCMP-128 key slot offload for STA and SoftAP data, with software fallback (mesh data uses software CCMP)
+- Blob-free ESP32-S3 [[term:CSI]] capture with fixed-gain RX lock, hardware [[term:CFO]] readout, 80 MHz stepped-band sweeps, and [[term:AQCI]] v1.1 UDP streaming
 
 ESP32-S3 is verified on hardware against an OpenWrt `mac80211` peer and in host tests. Legacy ESP32 is verified by blob-free compilation, linker-map checks, and host MMIO unit tests because no physical ESP32 board is on the test bench.
 
 :::see-also
 - [[start/install|Install and build]]
 - [[guides/modes|Operating modes and CLI]]
+- [[guides/csi-sensing|CSI sensing and Aquila streaming]]
 - [[guides/esphome|ESPHome integration]]
 - [[reference/configuration|Configuration reference]]
 :::

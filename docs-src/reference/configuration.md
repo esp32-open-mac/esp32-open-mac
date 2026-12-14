@@ -56,6 +56,7 @@ status: stable
 | `chan` | `<1..13> [20\|40+\|40-]` | Change primary channel and bandwidth. |
 | `mesh` | `<id> [pass\|-] [root\|nonroot]` | Update mesh ID, SAE passphrase, and root role. |
 | `ping` | `<ip> [count]` | Start ICMP echo test against target IPv4 address. |
+| `csi` | `on\|off\|status\|dump\|gain\|sweep\|loop\|probe` | Control ESP32-S3 CSI capture, RX gain lock, stepped-band sweeps, and `AQCI` v1.1 streaming. |
 
 ## Glossary
 
@@ -63,5 +64,6 @@ status: stable
 
 :::see-also
 - [[guides/modes|Operating modes and CLI]]
+- [[guides/csi-sensing|CSI sensing and Aquila streaming]]
 - [[guides/esphome|ESPHome integration]]
 :::

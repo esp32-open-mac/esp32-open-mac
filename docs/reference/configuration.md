@@ -51,12 +51,18 @@
 | `chan` | `<1..13> [20\|40+\|40-]` | Change primary channel and bandwidth. |
 | `mesh` | `<id> [pass\|-] [root\|nonroot]` | Update mesh ID, SAE passphrase, and root role. |
 | `ping` | `<ip> [count]` | Start ICMP echo test against target IPv4 address. |
+| `csi` | `on\|off\|status\|dump\|gain\|sweep\|loop\|probe` | Control ESP32-S3 CSI capture, RX gain lock, stepped-band sweeps, and `AQCI` v1.1 streaming. |
 
 ## Glossary
 
 - <a id="term-a-mpdu"></a>**A-MPDU**: Aggregated MAC Protocol Data Unit: multiple QoS data subframes packed under one Block Ack agreement.
+- <a id="term-agc"></a>**AGC**: Automatic Gain Control: receiver baseband gain loop latched on RX start (0x6001c06c) and optionally locked via 0x6001c02c on ESP32-S3.
 - <a id="term-ampe"></a>**AMPE**: Authenticated Mesh Peering Exchange: IEEE 802.11s peering state machine protected by AES-SIV keys derived from SAE.
+- <a id="term-aqci"></a>**AQCI**: Aquila CSI wire protocol: UDP datagram framing (wire_major=1, wire_minor=1, default port 9100) carrying int8 I/Q subcarriers and a 16-byte directed metadata trailer.
 - <a id="term-ccmp-128"></a>**CCMP-128**: AES-128 Counter Mode with CBC-MAC Protocol used to encrypt and authenticate IEEE 802.11 data and management frames.
+- <a id="term-cfo"></a>**CFO**: Carrier Frequency Offset: per-frame frequency error extracted from rx_ctrl Word 4 bits \[19:10\] (16/13 kHz per LSB) on ESP32-S3.
+- <a id="term-cir"></a>**CIR**: Channel Impulse Response: delay-domain multipath profile obtained from inverse FFT of stitched wideband CSI subcarriers.
+- <a id="term-csi"></a>**CSI**: Channel State Information: complex per-subcarrier channel estimates captured inline from ESP32-S3 RX DMA buffers without proprietary blobs.
 - <a id="term-hwmp"></a>**HWMP**: Hybrid Wireless Mesh Protocol: on-demand and proactive Layer 2 path selection protocol for IEEE 802.11s meshes.
 - <a id="term-mac"></a>**MAC**: Medium Access Control: Layer 2 sublayer that handles framing, association, security, rate control, and channel access.
 - <a id="term-phy"></a>**PHY**: Physical Layer: radio baseband, RFPLL tuning, and calibration routines interfacing with silicon mask ROM.
@@ -68,4 +74,5 @@
 **See also**
 
 - [Operating modes and CLI](../guides/modes.md)
+- [CSI sensing and Aquila streaming](../guides/csi-sensing.md)
 - [ESPHome integration](../guides/esphome.md)

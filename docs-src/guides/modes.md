@@ -41,7 +41,14 @@ chan 6 40+
 ping 192.168.10.1 10
 ```
 
+```text title="Stream gain-locked ESP32-S3 CSI over UDP"
+csi on 192.168.10.1 9100
+csi gain lock 40
+csi status
+```
+
 :::see-also
+- [[guides/csi-sensing|CSI sensing and Aquila streaming]]
 - [[reference/configuration|Configuration reference]]
 - [[guides/esphome|ESPHome integration]]
 :::

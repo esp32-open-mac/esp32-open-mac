@@ -16,9 +16,9 @@ Open-source Wi-Fi MAC and PHY firmware for ESP32-S3 and ESP32 with zero propriet
 
 The Rust MAC implements STA (Open, WPA2-PSK, WPA3-SAE), SoftAP (Open, WPA2-PSK), and AP+STA concurrency. It also handles encrypted IEEE 802.11s mesh with SAE Group 19, AMPE AES-SIV, PMF BIP-CMAC-128, HWMP with RANN, PERR recovery, proxy updates, and channel switching. Plus it supports 802.11n HT20/HT40, dynamic MCS0 to MCS7 rate control, A-MPDU / Block Ack, and hardware CCMP-128 offload for STA and SoftAP data frames (mesh data frames use software CCMP).
 
-ESP32-S3 is verified on hardware against an OpenWrt ``mac80211`` router and in host tests. Legacy ESP32 is verified by blob-free compilation, linker-map checks, and host MMIO unit tests because no physical ESP32 board is on the test bench.
+ESP32-S3 is verified on hardware against an OpenWrt ``mac80211`` router and in host tests. On ESP32-S3, it also captures unsmoothed CSI with fixed-gain RX lock, hardware CFO readout, 80 MHz stepped-band sweeps, and Aquila ``AQCI`` v1.1 UDP streaming. Legacy ESP32 is verified by blob-free compilation, linker-map checks, and host MMIO unit tests because no physical ESP32 board is on the test bench.
 
-`Build and flash`_ · `ESPHome`_ · `Configuration`_ · `Test`_ · `Layout`_ · `Licence`_
+`Build and flash`_ · `CSI sensing`_ · `ESPHome`_ · `Configuration`_ · `Test`_ · `Layout`_ · `Licence`_
 
 .. raw:: html
 
@@ -76,6 +76,64 @@ All three commands produce no output on a clean tree.
 
 |
 
+CSI sensing
+-----------
+
+.. |signal-l| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/signal-light.svg#gh-light-mode-only
+   :width: 20
+.. |signal-d| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/signal-dark.svg#gh-dark-mode-only
+   :width: 20
+.. |wifi-l| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/wifi-light.svg#gh-light-mode-only
+   :width: 20
+.. |wifi-d| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/wifi-dark.svg#gh-dark-mode-only
+   :width: 20
+.. |pulse-l| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/pulse-light.svg#gh-light-mode-only
+   :width: 20
+.. |pulse-d| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/pulse-dark.svg#gh-dark-mode-only
+   :width: 20
+.. |sliders-l| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/sliders-light.svg#gh-light-mode-only
+   :width: 20
+.. |sliders-d| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/sliders-dark.svg#gh-dark-mode-only
+   :width: 20
+.. |topology-l| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/topology-light.svg#gh-light-mode-only
+   :width: 20
+.. |topology-d| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/topology-dark.svg#gh-dark-mode-only
+   :width: 20
+
+On ESP32-S3, ``main/csi.c`` and ``main/aquila_stream.c`` extract raw LLTF and HT-LTF subcarriers inline from RX DMA buffers with zero blobs. They latch per-frame RX AGC gain, read hardware CFO and 1 us timestamps, lock baseband RX gain, and stream ``AQCI`` v1.1 UDP datagrams to Aquila (see `docs/guides/csi-sensing.md <docs/guides/csi-sensing.md>`_).
+
+.. code-block:: text
+
+   csi on 192.168.10.1 9100
+   csi gain lock 40
+   csi sweep ht20
+   csi status
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Command
+     - Purpose
+   * - |wifi-l| |wifi-d| ``csi on [ip] [port]`` / ``csi off``
+     - Enable or stop CSI capture and ``AQCI`` v1.1 UDP streaming (default port ``9100``, serial-only if omitted).
+   * - |sliders-l| |sliders-d| ``csi gain lock <idx>`` / ``auto``
+     - Lock ESP32-S3 RX AGC gain via ``0x6001c02c`` or restore automatic gain control.
+   * - |signal-l| |signal-d| ``csi sweep ht20`` / ``ht40`` / ``off``
+     - Step RFPLL across 80 MHz (5-hop HT20 ``1,4,7,10,13`` or 3-hop HT40 ``5-,9-,13-`` at ``40 ms`` dwell).
+   * - |topology-l| |topology-d| ``csi loop on`` / ``off``
+     - Toggle the ``AQCI`` v1.1 ``loop_ccw`` flag (``0x02``) for bidirectional closure sweeps.
+   * - |pulse-l| |pulse-d| ``csi probe [ht20|ht40] [n]`` / ``dump [n]``
+     - Send HT20 or HT40 MCS0 sounding frames or hex-dump encoded ``AQCI`` v1.1 frames to serial.
+
+|
+
+.. raw:: html
+
+   <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/rule/end-dark.svg"><img alt="" src="https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/rule/end-light.svg" width="50%"></picture></p>
+
+|
+
 ESPHome
 -------
 
@@ -109,10 +167,6 @@ Configuration
    :width: 20
 .. |tag-d| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/tag-dark.svg#gh-dark-mode-only
    :width: 20
-.. |signal-l| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/signal-light.svg#gh-light-mode-only
-   :width: 20
-.. |signal-d| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/signal-dark.svg#gh-dark-mode-only
-   :width: 20
 .. |lock-l| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/lock-light.svg#gh-light-mode-only
    :width: 20
 .. |lock-d| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/lock-dark.svg#gh-dark-mode-only
@@ -125,18 +179,6 @@ Configuration
    :width: 20
 .. |shield-d| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/shield-dark.svg#gh-dark-mode-only
    :width: 20
-.. |wifi-l| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/wifi-light.svg#gh-light-mode-only
-   :width: 20
-.. |wifi-d| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/wifi-dark.svg#gh-dark-mode-only
-   :width: 20
-.. |pulse-l| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/pulse-light.svg#gh-light-mode-only
-   :width: 20
-.. |pulse-d| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/pulse-dark.svg#gh-dark-mode-only
-   :width: 20
-.. |sliders-l| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/sliders-light.svg#gh-light-mode-only
-   :width: 20
-.. |sliders-d| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/sliders-dark.svg#gh-dark-mode-only
-   :width: 20
 .. |rust-l| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/rust-light.svg#gh-light-mode-only
    :width: 20
 .. |rust-d| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/rust-dark.svg#gh-dark-mode-only
@@ -146,7 +188,7 @@ Configuration
 .. |esp-d| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/esphome-dark.svg#gh-dark-mode-only
    :width: 20
 
-Set startup defaults with ``idf.py menuconfig`` under *OpenMAC Network & Mesh Configuration*, or switch modes at runtime over the serial console CLI (``mode``, ``sta``, ``connect``, ``ap``, ``scan``, ``chan``, ``mesh``, ``ping``) and ``esp_wifi`` APIs.
+Set startup defaults with ``idf.py menuconfig`` under *OpenMAC Network & Mesh Configuration*, or switch modes at runtime over the serial console CLI (``mode``, ``sta``, ``connect``, ``ap``, ``scan``, ``chan``, ``mesh``, ``ping``, ``csi``) and ``esp_wifi`` APIs.
 
 .. list-table::
    :header-rows: 1
@@ -215,7 +257,7 @@ Run both the Rust MAC simulation suite and the C host suite (ASan and UBSan enab
    # Rust MAC unit and simulation tests
    IDF_PATH=/path/to/esp-idf cargo test --manifest-path components/80211_mac_rust/rust_crate/Cargo.toml
 
-   # C host unit tests (test_coex_pti, test_phy_s3, test_phy_esp32, test_hardware_mmio, test_esp_wifi_shim)
+   # C host unit tests (test_coex_pti, test_phy_s3, test_phy_esp32, test_hardware_mmio, test_esp_wifi_shim, test_csi_aqci)
    cmake -S tests/host -B build_host -DIDF_PATH="$IDF_PATH"
    cmake --build build_host -j
    ctest --test-dir build_host --output-on-failure
@@ -281,10 +323,6 @@ Check established peers and DHCP leases on the router:
 Layout
 ------
 
-.. |topology-l| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/topology-light.svg#gh-light-mode-only
-   :width: 20
-.. |topology-d| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/topology-dark.svg#gh-dark-mode-only
-   :width: 20
 .. |router-l| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/router-light.svg#gh-light-mode-only
    :width: 20
 .. |router-d| image:: https://raw.githubusercontent.com/belikh/design/latest/packages/github/graphics/icon/router-dark.svg#gh-dark-mode-only
@@ -307,11 +345,11 @@ Layout
    * - |rust-l| |rust-d| ``components/80211_mac_rust/``
      - Complete Rust 802.11 MAC (STA, AP, AP+STA, 802.11s mesh, SAE/AMPE/RSNA, rate control, A-MPDU/BA), C–Rust FFI, and MbedTLS crypto FFI.
    * - |signal-l| |signal-d| ``components/esp_phy/``
-     - Open-source PHY implementations for ``esp32s3`` and ``esp32`` with mask ROM bindings.
+     - Open-source PHY implementations for ``esp32s3`` (including ``phy_s3_rx_gain.c``) and ``esp32`` with mask ROM bindings.
    * - |wifi-l| |wifi-d| ``components/esp_wifi/``
      - Clean-room ``esp_wifi`` and ``esp_netif`` compatibility layer for standalone apps and ESPHome.
    * - |router-l| |router-d| ``main/``
-     - MAC/WDEV hardware bring-up (``hwinit.c``), DMA/TX/RX/crypto driver (``hardware.c``), PTI coex (``coex*.c``), netif glue, and serial CLI.
+     - MAC/WDEV bring-up (``hwinit.c``), DMA/TX/RX/crypto driver (``hardware.c``), PTI coex (``coex*.c``), CSI capture (``csi.c``), ``AQCI`` v1.1 streamer (``aquila_stream.c``), netif glue, and serial CLI.
    * - |esp-l| |esp-d| ``esphome/``
      - ESPHome ``esp-idf`` configs referencing ``openmac_wifi`` in ``belikh/esphome-components``.
    * - |check-l| |check-d| ``tests/host/``

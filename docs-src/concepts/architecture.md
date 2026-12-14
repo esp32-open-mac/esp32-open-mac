@@ -15,8 +15,8 @@ status: stable
 | --- | --- | --- |
 | Rust 802.11 MAC | `components/80211_mac_rust/rust_crate/src/` | Frame codecs, SAE/AMPE/RSNA crypto, rate control, A-MPDU/BA, 802.11s mesh, STA, AP, and `rust_mac_task()`. |
 | C–Rust and MbedTLS FFI | `components/80211_mac_rust/` | DMA buffer pools, command/event queues, `bindgen` ABI checks, and FreeRTOS-free MbedTLS wrappers. |
-| Hardware MAC HAL | `main/hardware.c`, `main/hwinit.c`, `main/coex*.c` | TX/RX DMA rings, interrupts, HT40 channel programming, HW CCMP-128 slots, TX status, and PTI coex. |
-| Open PHY | `components/esp_phy/src/{esp32,esp32s3}/` | Open I2C, RFPLL tuning, calibration, and mask ROM symbol patching. |
+| Hardware MAC HAL | `main/hardware.c`, `main/hwinit.c`, `main/coex*.c`, `main/csi.c`, `main/aquila_stream.c` | TX/RX DMA rings, interrupts, HT40 channel programming, HW CCMP-128 slots, PTI coex, inline CSI extraction, and `AQCI` v1.1 streaming. |
+| Open PHY | `components/esp_phy/src/{esp32,esp32s3}/` | Open I2C, RFPLL tuning, calibration, ESP32-S3 RX AGC gain lock (`phy_s3_rx_gain.c`), and mask ROM symbol patching. |
 | Clean-room Wi-Fi API | `components/esp_wifi/` | Standard `esp_wifi_*`, `esp_netif`, and `WIFI_EVENT` APIs for standalone apps and ESPHome. |
 
 ## Rust crate modules
@@ -34,5 +34,6 @@ Every build sets `CONFIG_APP_NO_BLOBS=y`, `CONFIG_BT_ENABLED=n`, and `CONFIG_ESP
 
 :::see-also
 - [[start/install|Build and flash]]
+- [[guides/csi-sensing|CSI sensing and Aquila streaming]]
 - [[develop/build-and-test|Host tests and CI]]
 :::
