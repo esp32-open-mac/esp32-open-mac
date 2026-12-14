@@ -1,0 +1,15 @@
+[package]
+name = "openmac-firmware"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+openmac-idf-sys = { path = "../openmac-idf-sys" }
+rust_crate = { path = "../../components/80211_mac_rust/rust_crate" }
+
+[features]
+default = []
+app = []

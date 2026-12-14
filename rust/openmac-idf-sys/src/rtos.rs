@@ -1,0 +1,64 @@
+//! Minimal `#![no_std]` FreeRTOS / ESP-IDF runtime helpers.
+
+use core::cell::UnsafeCell;
+
+/// Layout-compatible with ESP-IDF `portMUX_TYPE` (`spinlock_t`: `{ owner: u32, count: u32 }`).
+#[repr(C)]
+pub struct Spinlock {
+    inner: UnsafeCell<[u32; 2]>,
+}
+
+unsafe impl Sync for Spinlock {}
+
+impl Spinlock {
+    /// Matches `SPINLOCK_INITIALIZER` (`owner = 0xB33FFFFF`, `count = 0`).
+    pub const fn new() -> Self {
+        Self {
+            inner: UnsafeCell::new([0xB33F_FFFF, 0]),
+        }
+    }
+
+    #[inline(always)]
+    #[cfg_attr(target_arch = "xtensa", link_section = ".iram1.openmac")]
+    pub fn enter(&self) {
+        #[cfg(openmac_has_idf_bindings)]
+        unsafe {
+            crate::raw::xPortEnterCriticalTimeout(
+                self.inner.get() as *mut crate::raw::portMUX_TYPE,
+                -1,
+            );
+        }
+    }
+
+    #[inline(always)]
+    #[cfg_attr(target_arch = "xtensa", link_section = ".iram1.openmac")]
+    pub fn exit(&self) {
+        #[cfg(openmac_has_idf_bindings)]
+        unsafe {
+            crate::raw::vPortExitCritical(self.inner.get() as *mut crate::raw::portMUX_TYPE);
+        }
+    }
+}
+
+#[inline(always)]
+#[cfg_attr(target_arch = "xtensa", link_section = ".iram1.openmac")]
+pub fn delay_us(us: u32) {
+    #[cfg(openmac_has_idf_bindings)]
+    unsafe {
+        crate::raw::esp_rom_delay_us(us);
+    }
+    #[cfg(not(openmac_has_idf_bindings))]
+    let _ = us;
+}
+
+#[inline(always)]
+pub fn time_us() -> i64 {
+    #[cfg(openmac_has_idf_bindings)]
+    unsafe {
+        crate::raw::esp_timer_get_time()
+    }
+    #[cfg(not(openmac_has_idf_bindings))]
+    {
+        0
+    }
+}
