@@ -24,6 +24,7 @@ if(CONFIG_ESP_PHY_ENABLED)
             "src/esp32s3/phy_s3_rfpll_freq.c"
             "src/esp32s3/phy_s3_cal.c"
             "src/esp32s3/phy_s3_init.c"
+            "src/esp32s3/phy_s3_rx_gain.c"
         )
     elseif(idf_target STREQUAL "esp32")
         list(APPEND srcs
