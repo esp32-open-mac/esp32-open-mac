@@ -33,28 +33,26 @@ unsafe fn lib_printf(tag: *const c_char, format: *const c_char, args: core::ffi:
     len
 }
 
+#[cfg(any(target_arch = "xtensa", target_os = "none"))]
 #[no_mangle]
 pub unsafe extern "C" fn phy_printf(format: *const c_char, args: ...) -> c_int {
-    #[cfg(any(target_arch = "xtensa", target_os = "none"))]
-    {
-        lib_printf(b"phy\0".as_ptr() as *const c_char, format, args)
-    }
-    #[cfg(not(any(target_arch = "xtensa", target_os = "none")))]
-    {
-        let _ = (format, args);
-        0
-    }
+    lib_printf(b"phy\0".as_ptr() as *const c_char, format, args)
 }
 
+#[cfg(not(any(target_arch = "xtensa", target_os = "none")))]
+#[no_mangle]
+pub unsafe extern "C" fn phy_printf(_format: *const c_char) -> c_int {
+    0
+}
+
+#[cfg(any(target_arch = "xtensa", target_os = "none"))]
 #[no_mangle]
 pub unsafe extern "C" fn rtc_printf(format: *const c_char, args: ...) -> c_int {
-    #[cfg(any(target_arch = "xtensa", target_os = "none"))]
-    {
-        lib_printf(b"rtc\0".as_ptr() as *const c_char, format, args)
-    }
-    #[cfg(not(any(target_arch = "xtensa", target_os = "none")))]
-    {
-        let _ = (format, args);
-        0
-    }
+    lib_printf(b"rtc\0".as_ptr() as *const c_char, format, args)
+}
+
+#[cfg(not(any(target_arch = "xtensa", target_os = "none")))]
+#[no_mangle]
+pub unsafe extern "C" fn rtc_printf(_format: *const c_char) -> c_int {
+    0
 }

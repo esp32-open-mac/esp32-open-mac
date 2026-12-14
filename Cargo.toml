@@ -8,6 +8,7 @@ members = [
     "rust/openmac-csi",
     "rust/openmac-hal",
     "rust/openmac-phy",
+    "rust/openmac-wifi",
     "rust/openmac-firmware",
 ]
 

@@ -32,7 +32,12 @@ endif()
 
 # Collect ESP-IDF include directories for openmac-idf-sys and openmac-crypto bindgen
 set(OPENMAC_IDF_INCLUDE_FILE "${CMAKE_CURRENT_BINARY_DIR}/idf_include_dirs.txt")
-set(_openmac_idf_inc_dirs "")
+set(_openmac_idf_inc_dirs
+    "${CMAKE_CURRENT_LIST_DIR}/include"
+    "${CMAKE_CURRENT_LIST_DIR}/../esp_wifi/include"
+    "${CMAKE_CURRENT_LIST_DIR}/../esp_phy/include"
+    "${CMAKE_CURRENT_LIST_DIR}/../esp_phy/${IDF_TARGET}/include"
+)
 foreach(_comp
     freertos esp_common esp_hw_support esp_system esp_rom esp_timer
     esp_netif esp_event lwip mbedtls nvs_flash app_update
@@ -84,7 +89,7 @@ ExternalProject_Add(
 )
 
 add_prebuilt_library(rust_crate_lib "${RUST_STATIC_LIBRARY}"
-    REQUIRES freertos esp_timer esp_hw_support esp_system esp_rom mbedtls log heap newlib xtensa lwip esp_wifi nvs_flash esp_driver_gpio esp_driver_tsens efuse esp_pm esp_coex)
+    REQUIRES freertos esp_timer esp_hw_support esp_system esp_rom mbedtls log heap newlib xtensa lwip esp_netif esp_event nvs_flash esp_driver_gpio esp_driver_tsens efuse esp_pm esp_coex)
 
 add_dependencies(rust_crate_lib rust_crate_target)
 add_dependencies(${COMPONENT_LIB} rust_crate_target)

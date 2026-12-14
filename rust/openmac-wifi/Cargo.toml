@@ -1,0 +1,16 @@
+[package]
+name = "openmac-wifi"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+openmac-idf-sys = { path = "../openmac-idf-sys" }
+openmac-csi = { path = "../openmac-csi" }
+openmac-hal = { path = "../openmac-hal" }
+rust_crate = { path = "../../components/80211_mac_rust/rust_crate" }
+
+[build-dependencies]
+bindgen = "0.69"

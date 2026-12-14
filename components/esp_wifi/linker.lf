@@ -1,4 +1,0 @@
-[mapping:esp_wifi]
-archive: libesp_wifi.a
-entries:
-    * (default)

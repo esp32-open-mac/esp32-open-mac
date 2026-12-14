@@ -13,6 +13,7 @@ openmac-csi = { path = "../openmac-csi" }
 openmac-hal = { path = "../openmac-hal" }
 openmac-idf-sys = { path = "../openmac-idf-sys" }
 openmac-phy = { path = "../openmac-phy" }
+openmac-wifi = { path = "../openmac-wifi" }
 rust_crate = { path = "../../components/80211_mac_rust/rust_crate" }
 
 [features]

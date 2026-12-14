@@ -10,6 +10,7 @@ pub use openmac_csi::stream::device as aquila_stream_device;
 pub use openmac_hal;
 pub use openmac_idf_sys;
 pub use openmac_phy;
+pub use openmac_wifi;
 pub use rust_crate;
 #[cfg(any(target_arch = "xtensa", target_os = "none"))]
 pub use rust_crate::interface::device as mac_interface;
