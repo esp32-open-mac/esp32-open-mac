@@ -51,6 +51,22 @@ __attribute__((weak)) void openmac_ensure_hw_started(void) {
     /* Overridden by main/main.c when the standalone application task runs. */
 }
 
+__attribute__((weak)) esp_err_t openmac_csi_set_config(const wifi_csi_config_t *config) {
+    (void)config;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+__attribute__((weak)) esp_err_t openmac_csi_register_cb(wifi_csi_cb_t cb, void *ctx) {
+    (void)cb;
+    (void)ctx;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+__attribute__((weak)) esp_err_t openmac_csi_set_enable(bool enable) {
+    (void)enable;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
 typedef struct {
     bool    in_use;
     uint8_t mac[6];
@@ -1768,6 +1784,21 @@ esp_err_t esp_wifi_80211_tx(wifi_interface_t ifx, const void *buffer, int len, b
     smart->crypto_key_slot = RS_CRYPTO_KEY_SLOT_NONE;
     rs_tx_smart_frame(smart);
     return ESP_OK;
+}
+
+esp_err_t esp_wifi_set_csi_config(const wifi_csi_config_t *config) {
+    if (config == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    return openmac_csi_set_config(config);
+}
+
+esp_err_t esp_wifi_set_csi_rx_cb(wifi_csi_cb_t cb, void *ctx) {
+    return openmac_csi_register_cb(cb, ctx);
+}
+
+esp_err_t esp_wifi_set_csi(bool en) {
+    return openmac_csi_set_enable(en);
 }
 
 /* Internal netif <-> Wi-Fi glue */

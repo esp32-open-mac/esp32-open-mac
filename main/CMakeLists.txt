@@ -1,4 +1,4 @@
-set(main_srcs "hardware.c" "main.c" "mac.c" "hwinit.c" "coex_pti.c" "coex.c")
+set(main_srcs "hardware.c" "main.c" "mac.c" "hwinit.c" "coex_pti.c" "coex.c" "csi.c" "aquila_stream.c")
 if(CONFIG_OPENMAC_COEX_BLE_SELF_TEST)
     list(APPEND main_srcs "coex_ble_test.c")
 endif()
@@ -15,4 +15,4 @@ idf_component_register(SRCS ${main_srcs}
 
 # Pull openmac_crypto_ffi.c.obj from lib80211_mac_rust.a before librust_crate.a is scanned.
 target_link_libraries(${COMPONENT_LIB} INTERFACE "-u rs_crypto_zeroize")
-set_source_files_properties("main.c" "mac.c" PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror")
+set_source_files_properties("main.c" "mac.c" "csi.c" "aquila_stream.c" PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror")

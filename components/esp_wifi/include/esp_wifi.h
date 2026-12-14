@@ -331,6 +331,11 @@ esp_err_t esp_wifi_set_vendor_ie_cb(esp_vendor_ie_cb_t cb, void *ctx);
 
 esp_err_t esp_wifi_80211_tx(wifi_interface_t ifx, const void *buffer, int len, bool en_sys_seq);
 
+typedef void (*wifi_csi_cb_t)(void *ctx, wifi_csi_info_t *data);
+esp_err_t esp_wifi_set_csi_config(const wifi_csi_config_t *config);
+esp_err_t esp_wifi_set_csi_rx_cb(wifi_csi_cb_t cb, void *ctx);
+esp_err_t esp_wifi_set_csi(bool en);
+
 /* OpenMAC helper to switch into 802.11s Mesh mode and configure runtime parameters. */
 esp_err_t openmac_wifi_set_mesh_mode(const char *mesh_id, const char *passphrase, bool is_root);
 

@@ -21,6 +21,7 @@
 #include "lwip/sockets.h"
 #include "nvs_flash.h"
 
+#include "aquila_stream.h"
 #include "hardware.h"
 #include "mac.h"
 #if CONFIG_OPENMAC_COEX_BLE_SELF_TEST
@@ -390,7 +391,9 @@ static void cli_print_help(void) {
         "  dhcp <on|off>\n"
         "  ip <addr> <mask> <gw>\n"
         "  ping <ip> [count]\n"
-        "  iperf <-s|-c <ip>> [-u] [-t <sec>] | iperf stop\n");
+        "  iperf <-s|-c <ip>> [-u] [-t <sec>] | iperf stop\n"
+        "  csi on [ip] [port] | off | status | dump [n]\n"
+        "  csi gain lock <idx>|auto | sweep ht20|ht40|off | loop on|off\n");
 }
 
 static void cli_handle_line(char *line) {
@@ -640,6 +643,51 @@ static void cli_handle_line(char *line) {
             s_iperf_task = NULL;
             free(cfg);
             printf("iperf: failed to start task\n");
+        }
+    } else if (strcmp(argv[0], "csi") == 0 && argc >= 2) {
+        if (strcmp(argv[1], "on") == 0) {
+            const char *ip = (argc >= 3) ? argv[2] : NULL;
+            uint16_t port = (argc >= 4) ? (uint16_t)atoi(argv[3]) : AQCI_DEFAULT_UDP_PORT;
+            printf("csi on: %s\n", esp_err_to_name(aquila_stream_start(ip, port)));
+        } else if (strcmp(argv[1], "off") == 0) {
+            printf("csi off: %s\n", esp_err_to_name(aquila_stream_stop()));
+        } else if (strcmp(argv[1], "status") == 0) {
+            aquila_stream_print_status();
+        } else if (strcmp(argv[1], "dump") == 0) {
+            uint32_t n = (argc >= 3) ? (uint32_t)atoi(argv[2]) : 5u;
+            aquila_stream_request_dump(n);
+        } else if (strcmp(argv[1], "gain") == 0 && argc >= 3) {
+            if (strcmp(argv[2], "auto") == 0) {
+                (void)aquila_stream_set_gain_lock(false, 0);
+            } else if (strcmp(argv[2], "lock") == 0 && argc >= 4) {
+                (void)aquila_stream_set_gain_lock(true, atoi(argv[3]));
+            } else {
+                printf("usage: csi gain lock <idx>|auto\n");
+            }
+        } else if (strcmp(argv[1], "sweep") == 0 && argc >= 3) {
+            if (strcmp(argv[2], "ht20") == 0) {
+                (void)aquila_stream_set_sweep(AQUILA_SWEEP_HT20);
+            } else if (strcmp(argv[2], "ht40") == 0) {
+                (void)aquila_stream_set_sweep(AQUILA_SWEEP_HT40);
+            } else if (strcmp(argv[2], "off") == 0) {
+                (void)aquila_stream_set_sweep(AQUILA_SWEEP_OFF);
+            } else {
+                printf("usage: csi sweep ht20|ht40|off\n");
+            }
+        } else if (strcmp(argv[1], "loop") == 0 && argc >= 3) {
+            if (strcmp(argv[2], "on") == 0) {
+                aquila_stream_set_loop_ccw(true);
+            } else if (strcmp(argv[2], "off") == 0) {
+                aquila_stream_set_loop_ccw(false);
+            } else {
+                printf("usage: csi loop on|off\n");
+            }
+        } else if (strcmp(argv[1], "probe") == 0) {
+            bool ht40 = (argc >= 3 && strcmp(argv[2], "ht40") == 0);
+            uint32_t cnt = (argc >= 4) ? (uint32_t)atoi(argv[3]) : 4u;
+            (void)aquila_stream_send_probe(ht40, cnt);
+        } else {
+            printf("usage: csi on [ip] [port] | off | status | dump [n] | gain lock <idx>|auto | sweep ht20|ht40|off | loop on|off\n");
         }
     } else {
         printf("unknown command '%s' (type 'help')\n", argv[0]);

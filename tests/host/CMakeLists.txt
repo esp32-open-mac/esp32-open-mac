@@ -130,3 +130,20 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test_esp_wifi_shim.c"
     )
     openmac_apply_host_flags(test_esp_wifi_shim)
 endif()
+
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test_csi_aqci.c"
+   AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../main/csi.c"
+   AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../main/aquila_stream.c")
+    add_executable(test_csi_aqci
+        "${CMAKE_CURRENT_SOURCE_DIR}/test_csi_aqci.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../main/csi.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../main/aquila_stream.c"
+    )
+    target_include_directories(test_csi_aqci PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../main"
+    )
+    target_compile_definitions(test_csi_aqci PRIVATE
+        OPENMAC_CSI_HOST_TEST=1
+    )
+    openmac_apply_host_flags(test_csi_aqci)
+endif()

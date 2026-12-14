@@ -30,13 +30,37 @@
 #endif
 
 #include "coex.h"
+#ifndef OPENMAC_HW_HOST_MMIO
+#include "csi.h"
+#endif
 #include "proprietary.h"
 #include "hardware.h"
 #include "hwinit.h"
 #include "80211_mac_interface.h"
+#if CONFIG_IDF_TARGET_ESP32S3 && !defined(OPENMAC_HW_HOST_MMIO)
+#include "esp_private/phy_s3_rx_gain.h"
+#endif
 
+#ifdef OPENMAC_HW_HOST_MMIO
+static inline void phy_s3_reapply_rx_gain(void) {}
+static inline void openmac_csi_reapply_hw_config(void) {}
+static inline void openmac_csi_isr_latch_rx_gain(void) {}
+static inline void openmac_csi_note_tx_us(int64_t ts) { (void)ts; }
+static inline void openmac_csi_process_rx_dma_item(dma_list_item *item,
+                                                   uint8_t ch,
+                                                   rs_chan_bw_t bw) {
+    (void)item; (void)ch; (void)bw;
+}
+#endif
+
+#if CONFIG_IDF_TARGET_ESP32S3
+/* 48 B rx_ctrl + up to 640 B inline CSI + full 802.11 MPDU */
+#define RX_BUFFER_SIZE          2304
+#define RX_BUFFER_AMOUNT        20
+#else
 #define RX_BUFFER_SIZE          1800
 #define RX_BUFFER_AMOUNT        24
+#endif
 #define TX_SLOT_TIMEOUT_US      (500000LL)
 #define HW_CRYPTO_MAX_SLOTS     16U
 #define HW_BA_RX_MAX_SESSIONS   16U
@@ -1050,6 +1074,7 @@ static bool submit_tx_frames(rs_smart_frame_t *const *frames,
     tx_slots[slot].hw_armed = true;
     MAC_TX_PLCP0_BASE[MAC_TX_PLCP0_OS * slot] |= 0xc0000000U;
     portEXIT_CRITICAL(&tx_slots_mux);
+    openmac_csi_note_tx_us(tx_slots[slot].tx_start_us);
     tx_submit_count++;
     return true;
 }
@@ -1161,6 +1186,8 @@ static void change_channel_to_ex(uint8_t primary_channel, rs_chan_bw_t bw) {
     ram_disable_wifi_agc();
     init_mac();
     ram_enable_wifi_agc();
+    phy_s3_reapply_rx_gain();
+    openmac_csi_reapply_hw_config();
 #endif
 
     s_current_channel = primary_channel;
@@ -1425,6 +1452,16 @@ void IRAM_ATTR wifi_interrupt_handler(void *args) {
     }
     WIFI_DMA_INT_CLR = cause;
 
+#if CONFIG_IDF_TARGET_ESP32S3
+    if ((cause & (1U << 3)) != 0U) {
+        openmac_csi_isr_latch_rx_gain();
+        cause &= ~(1U << 3);
+        if (cause == 0U) {
+            return;
+        }
+    }
+#endif
+
     if (xSemaphoreTakeFromISR(rx_queue_resources, NULL) == pdTRUE) {
         hardware_queue_entry_t queue_entry = {
             .type = RX_ENTRY,
@@ -1631,6 +1668,8 @@ static void handle_rx_messages(void) {
             break;
         }
         received++;
+
+        openmac_csi_process_rx_dma_item(current, s_current_channel, s_current_bw);
 
         if (!should_accept_rx_frame(current->packet)) {
             rs_recycle_dma_item(current);
