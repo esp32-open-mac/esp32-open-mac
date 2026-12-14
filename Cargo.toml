@@ -6,6 +6,7 @@ members = [
     "rust/openmac-crypto",
     "rust/openmac-coex",
     "rust/openmac-csi",
+    "rust/openmac-hal",
     "rust/openmac-firmware",
 ]
 

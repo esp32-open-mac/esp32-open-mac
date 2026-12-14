@@ -109,6 +109,7 @@ fn generate_sdkconfig_rs(out_dir: &Path) {
     ];
     const DEFAULT_INTS: &[(&str, i64)] = &[
         ("CONFIG_ESP_PHY_CALIBRATION_MODE", 0),
+        ("CONFIG_ESP_PHY_MAX_TX_POWER", 20),
         ("CONFIG_ESP_PHY_MAX_WIFI_TX_POWER", 20),
         ("CONFIG_ESP_PHY_PLL_TRACK_PERIOD_MS", 1000),
         ("CONFIG_OPENMAC_MESH_BEACON_INTERVAL_TU", 100),
@@ -223,6 +224,17 @@ fn generate_idf_bindings(target: &str, inc_file: &Path, out_dir: &Path) {
 #include "esp_rom_sys.h"
 #include "esp_wifi_types.h"
 #include "esp_wifi.h"
+#include "esp_phy_init.h"
+#include "esp_private/periph_ctrl.h"
+#include "esp_private/adc_share_hw_ctrl.h"
+#include "soc/interrupts.h"
+#include "soc/periph_defs.h"
+#include "xtensa_api.h"
+#if CONFIG_IDF_TARGET_ESP32
+#include "esp32/rom/ets_sys.h"
+#elif CONFIG_IDF_TARGET_ESP32S3
+#include "esp32s3/rom/ets_sys.h"
+#endif
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/queue.h"
@@ -239,9 +251,9 @@ fn generate_idf_bindings(target: &str, inc_file: &Path, out_dir: &Path) {
         .ctypes_prefix("core::ffi")
         .generate_comments(false)
         .layout_tests(false)
-        .allowlist_function(r"(esp_timer_.*|esp_log_write|esp_rom_delay_us|ets_delay_us|heap_caps_.*|xPortEnterCriticalTimeout|vPortExitCritical|xPortInIsrContext|xTaskCreatePinnedToCore|vTaskDelay|vTaskDelete|xTaskGetTickCount|xTaskGenericNotify|ulTaskGenericNotifyTake|xQueueGenericCreate|xQueueGenericSend|xQueueGenericSendFromISR|xQueueReceive|xQueueSemaphoreTake|uxQueueMessagesWaiting|uxQueueSpacesAvailable|vPortYield|lwip_socket|lwip_sendto|lwip_close|ip4addr_aton)")
-        .allowlist_type(r"(esp_err_t|esp_log_level_t|portMUX_TYPE|spinlock_t|TaskHandle_t|QueueHandle_t|SemaphoreHandle_t|BaseType_t|UBaseType_t|TickType_t|eNotifyAction|wifi_csi_config_t|wifi_csi_info_t|wifi_csi_cb_t|sockaddr|sockaddr_in|in_addr|socklen_t)")
-        .allowlist_var(r"(ESP_OK|ESP_FAIL|ESP_ERR_.*|MALLOC_CAP_.*|portTICK_PERIOD_MS|configTICK_RATE_HZ|pdTRUE|pdFALSE|AF_INET|SOCK_DGRAM|IPPROTO_UDP|eIncrement)");
+        .allowlist_function(r"(esp_timer_.*|esp_log_write|esp_rom_delay_us|ets_delay_us|esp_rom_route_intr_matrix|heap_caps_.*|xPortEnterCriticalTimeout|vPortExitCritical|xPortInIsrContext|xTaskCreatePinnedToCore|vTaskDelay|vTaskDelete|xTaskGetTickCount|xTaskGenericNotify|ulTaskGenericNotifyTake|xQueueGenericCreate|xQueueCreateCountingSemaphore|xQueueGenericSend|xQueueGenericSendFromISR|xQueueGiveFromISR|xQueueReceive|xQueueReceiveFromISR|xQueueSemaphoreTake|uxQueueMessagesWaiting|uxQueueSpacesAvailable|vPortYield|_frxt_setup_switch|xt_set_interrupt_handler|xt_ints_on|periph_module_reset|adc2_wifi_acquire|lwip_socket|lwip_sendto|lwip_close|ip4addr_aton)")
+        .allowlist_type(r"(esp_err_t|esp_log_level_t|portMUX_TYPE|spinlock_t|TaskHandle_t|QueueHandle_t|SemaphoreHandle_t|BaseType_t|UBaseType_t|TickType_t|eNotifyAction|wifi_csi_config_t|wifi_csi_info_t|wifi_csi_cb_t|sockaddr|sockaddr_in|in_addr|socklen_t|periph_module_t|periph_interrupt_t|xt_handler|esp_phy_modem_t)")
+        .allowlist_var(r"(ESP_OK|ESP_FAIL|ESP_ERR_.*|MALLOC_CAP_.*|portTICK_PERIOD_MS|configTICK_RATE_HZ|pdTRUE|pdFALSE|AF_INET|SOCK_DGRAM|IPPROTO_UDP|eIncrement|PERIPH_WIFI_MODULE|ETS_WIFI_MAC_INTR_SOURCE|ETS_WIFI_PWR_INTR_SOURCE|ETS_WMAC_INUM|PHY_MODEM_.*)");
 
     if let Ok(config_dir) = env::var("OPENMAC_CONFIG_DIR") {
         if !config_dir.is_empty() {

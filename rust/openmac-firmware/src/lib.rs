@@ -7,6 +7,7 @@ pub use openmac_csi;
 pub use openmac_csi::csi::device as csi_device;
 #[cfg(any(target_arch = "xtensa", target_os = "none"))]
 pub use openmac_csi::stream::device as aquila_stream_device;
+pub use openmac_hal;
 pub use openmac_idf_sys;
 pub use rust_crate;
 #[cfg(any(target_arch = "xtensa", target_os = "none"))]

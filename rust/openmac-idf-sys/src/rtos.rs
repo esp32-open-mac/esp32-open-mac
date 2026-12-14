@@ -58,6 +58,25 @@ pub fn delay_us(us: u32) {
     let _ = us;
 }
 
+#[cfg(not(openmac_has_idf_bindings))]
+mod host_time {
+    use core::sync::atomic::{AtomicI64, Ordering};
+    static MOCK_TIME_US: AtomicI64 = AtomicI64::new(0);
+
+    pub fn set(us: i64) {
+        MOCK_TIME_US.store(us, Ordering::Relaxed);
+    }
+
+    pub fn get() -> i64 {
+        MOCK_TIME_US.load(Ordering::Relaxed)
+    }
+}
+
+#[cfg(not(openmac_has_idf_bindings))]
+pub fn mock_set_time_us(us: i64) {
+    host_time::set(us);
+}
+
 #[inline(always)]
 pub fn time_us() -> i64 {
     #[cfg(openmac_has_idf_bindings)]
@@ -66,6 +85,6 @@ pub fn time_us() -> i64 {
     }
     #[cfg(not(openmac_has_idf_bindings))]
     {
-        0
+        host_time::get()
     }
 }

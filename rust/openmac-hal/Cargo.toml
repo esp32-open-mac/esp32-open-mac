@@ -1,0 +1,13 @@
+[package]
+name = "openmac-hal"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+openmac-coex = { path = "../openmac-coex" }
+openmac-csi = { path = "../openmac-csi" }
+openmac-idf-sys = { path = "../openmac-idf-sys" }
+rust_crate = { path = "../../components/80211_mac_rust/rust_crate" }

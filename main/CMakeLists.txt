@@ -1,4 +1,4 @@
-set(main_srcs "hardware.c" "main.c" "mac.c" "hwinit.c" "ota_server.c")
+set(main_srcs "main.c" "mac.c" "ota_server.c")
 
 set(extra_priv_reqs "")
 if(CONFIG_BT_ENABLED)
