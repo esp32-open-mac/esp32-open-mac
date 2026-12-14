@@ -40,7 +40,7 @@ set(_openmac_idf_inc_dirs
 )
 foreach(_comp
     freertos esp_common esp_hw_support esp_system esp_rom esp_timer
-    esp_netif esp_event lwip mbedtls nvs_flash app_update
+    esp_netif esp_event lwip mbedtls nvs_flash app_update esp_app_format
     esp_driver_gpio esp_driver_tsens efuse hal soc esp_pm esp_coex
     log newlib xtensa heap esp_phy esp_wifi 80211_mac_rust
 )
@@ -55,7 +55,18 @@ string(JOIN "\n" _openmac_idf_inc_content ${_openmac_idf_inc_dirs})
 file(GENERATE OUTPUT "${OPENMAC_IDF_INCLUDE_FILE}" CONTENT "${_openmac_idf_inc_content}\n")
 
 set(CARGO_BUILD_FLAGS "-Zbuild-std=core")
-get_filename_component(OPENMAC_WORKSPACE_DIR "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
+set(OPENMAC_EXTRA_REQUIRES "")
+if(OPENMAC_ENABLE_APP)
+    list(APPEND CARGO_BUILD_FLAGS "--features" "app")
+    list(APPEND OPENMAC_EXTRA_REQUIRES app_update esp_app_format)
+endif()
+if(TARGET idf::esp_coex)
+    list(APPEND OPENMAC_EXTRA_REQUIRES esp_coex)
+endif()
+if(NOT DEFINED OPENMAC_WORKSPACE_DIR OR "${OPENMAC_WORKSPACE_DIR}" STREQUAL "")
+    get_filename_component(_openmac_comp_real "${CMAKE_CURRENT_LIST_DIR}" REALPATH)
+    get_filename_component(OPENMAC_WORKSPACE_DIR "${_openmac_comp_real}/../.." REALPATH)
+endif()
 set(RUST_BUILD_DIR "${CMAKE_CURRENT_BINARY_DIR}")
 set(RUST_TARGET_DIR "${RUST_BUILD_DIR}/target")
 set(RUST_STATIC_LIBRARY "${RUST_TARGET_DIR}/${RUST_CARGO_TARGET}/release/libopenmac_firmware.a")
@@ -89,7 +100,7 @@ ExternalProject_Add(
 )
 
 add_prebuilt_library(rust_crate_lib "${RUST_STATIC_LIBRARY}"
-    REQUIRES freertos esp_timer esp_hw_support esp_system esp_rom mbedtls log heap newlib xtensa lwip esp_netif esp_event nvs_flash esp_driver_gpio esp_driver_tsens efuse esp_pm esp_coex)
+    REQUIRES freertos esp_timer esp_hw_support esp_system esp_rom mbedtls log heap newlib xtensa lwip esp_netif esp_event nvs_flash esp_driver_gpio esp_driver_tsens efuse esp_pm ${OPENMAC_EXTRA_REQUIRES})
 
 add_dependencies(rust_crate_lib rust_crate_target)
 add_dependencies(${COMPONENT_LIB} rust_crate_target)

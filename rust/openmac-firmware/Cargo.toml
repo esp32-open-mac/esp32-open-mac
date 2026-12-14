@@ -14,8 +14,9 @@ openmac-hal = { path = "../openmac-hal" }
 openmac-idf-sys = { path = "../openmac-idf-sys" }
 openmac-phy = { path = "../openmac-phy" }
 openmac-wifi = { path = "../openmac-wifi" }
+openmac-app = { path = "../openmac-app", optional = true }
 rust_crate = { path = "../../components/80211_mac_rust/rust_crate" }
 
 [features]
 default = []
-app = []
+app = ["dep:openmac-app"]

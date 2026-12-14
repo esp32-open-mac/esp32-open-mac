@@ -191,6 +191,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
+name = "openmac-app"
+version = "0.1.0"
+dependencies = [
+ "bindgen",
+ "openmac-coex",
+ "openmac-csi",
+ "openmac-hal",
+ "openmac-idf-sys",
+ "openmac-phy",
+ "openmac-wifi",
+ "rust_crate",
+]
+
+[[package]]
 name = "openmac-coex"
 version = "0.1.0"
 dependencies = [
@@ -217,8 +231,22 @@ dependencies = [
 name = "openmac-firmware"
 version = "0.1.0"
 dependencies = [
+ "openmac-app",
  "openmac-coex",
  "openmac-crypto",
+ "openmac-csi",
+ "openmac-hal",
+ "openmac-idf-sys",
+ "openmac-phy",
+ "openmac-wifi",
+ "rust_crate",
+]
+
+[[package]]
+name = "openmac-hal"
+version = "0.1.0"
+dependencies = [
+ "openmac-coex",
  "openmac-csi",
  "openmac-idf-sys",
  "rust_crate",
@@ -229,6 +257,24 @@ name = "openmac-idf-sys"
 version = "0.1.0"
 dependencies = [
  "bindgen",
+]
+
+[[package]]
+name = "openmac-phy"
+version = "0.1.0"
+dependencies = [
+ "openmac-idf-sys",
+]
+
+[[package]]
+name = "openmac-wifi"
+version = "0.1.0"
+dependencies = [
+ "bindgen",
+ "openmac-csi",
+ "openmac-hal",
+ "openmac-idf-sys",
+ "rust_crate",
 ]
 
 [[package]]

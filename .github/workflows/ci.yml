@@ -36,13 +36,19 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Verify zero binary blobs in components
+      - name: Verify zero binary blobs and zero C sources in main/components
         run: |
           set -euo pipefail
           blobs=$(find components -type f \( -name '*.a' -o -name '*.bin' \))
           if [ -n "$blobs" ]; then
             echo "::error::Proprietary or binary blobs found under components/:"
             printf '%s\n' "$blobs"
+            exit 1
+          fi
+          c_files=$(find main components -name '*.c')
+          if [ -n "$c_files" ]; then
+            echo "::error::C source files found under main/ or components/:"
+            printf '%s\n' "$c_files"
             exit 1
           fi
 
@@ -116,23 +122,13 @@ jobs:
           git -C "$HOME/.cache/esp-idf-src" sparse-checkout set components/mbedtls
           git -C "$HOME/.cache/esp-idf-src" submodule update --init --depth 1 components/mbedtls/mbedtls
 
-      - name: Run Rust MAC host unit and simulation tests
+      - name: Run Rust workspace host unit and simulation tests
         env:
           IDF_PATH: ${{ github.workspace }}/../.esp-idf-link
         run: |
           set -euo pipefail
           ln -sfn "$HOME/.cache/esp-idf-src" "$IDF_PATH"
-          cargo test --manifest-path components/80211_mac_rust/rust_crate/Cargo.toml
-
-      - name: Run C host unit tests under ASan and UBSan
-        env:
-          IDF_PATH: ${{ github.workspace }}/../.esp-idf-link
-        run: |
-          set -euo pipefail
-          ln -sfn "$HOME/.cache/esp-idf-src" "$IDF_PATH"
-          cmake -S tests/host -B build_host -DIDF_PATH="$IDF_PATH"
-          cmake --build build_host -j
-          ctest --test-dir build_host --output-on-failure
+          cargo test --workspace --all-features
 
   firmware-build:
     runs-on: ubuntu-24.04

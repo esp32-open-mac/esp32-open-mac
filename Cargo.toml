@@ -9,6 +9,7 @@ members = [
     "rust/openmac-hal",
     "rust/openmac-phy",
     "rust/openmac-wifi",
+    "rust/openmac-app",
     "rust/openmac-firmware",
 ]
 

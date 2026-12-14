@@ -99,13 +99,27 @@ mod netif_sys {
         &bindings::_g_esp_netif_inherent_sta_config
     }
     pub unsafe fn inherent_ap_cfg() -> *const bindings::esp_netif_inherent_config_t {
-        &bindings::_g_esp_netif_inherent_ap_config
+        #[cfg(openmac_softap_support)]
+        {
+            &bindings::_g_esp_netif_inherent_ap_config
+        }
+        #[cfg(not(openmac_softap_support))]
+        {
+            core::ptr::null()
+        }
     }
     pub unsafe fn netstack_sta() -> *const bindings::esp_netif_netstack_config_t {
         bindings::_g_esp_netif_netstack_default_wifi_sta
     }
     pub unsafe fn netstack_ap() -> *const bindings::esp_netif_netstack_config_t {
-        bindings::_g_esp_netif_netstack_default_wifi_ap
+        #[cfg(openmac_softap_support)]
+        {
+            bindings::_g_esp_netif_netstack_default_wifi_ap
+        }
+        #[cfg(not(openmac_softap_support))]
+        {
+            core::ptr::null()
+        }
     }
     pub unsafe fn dhcps_stop(netif: *mut bindings::esp_netif_t) -> bindings::esp_err_t {
         bindings::esp_netif_dhcps_stop(netif)

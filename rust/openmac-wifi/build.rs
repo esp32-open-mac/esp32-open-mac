@@ -22,6 +22,21 @@ fn main() {
     println!("cargo:rerun-if-changed={}", esp_wifi_inc.display());
     println!("cargo:rerun-if-changed={}", mac_inc.display());
     println!("cargo:rerun-if-changed={}", host_inc.display());
+    println!("cargo::rustc-check-cfg=cfg(openmac_softap_support)");
+
+    let mut softap_support = true;
+    if let Ok(config_dir) = env::var("OPENMAC_CONFIG_DIR") {
+        let sdkconfig_h = PathBuf::from(&config_dir).join("sdkconfig.h");
+        if sdkconfig_h.exists() {
+            println!("cargo:rerun-if-changed={}", sdkconfig_h.display());
+            if let Ok(text) = fs::read_to_string(&sdkconfig_h) {
+                softap_support = text.contains("#define CONFIG_ESP_WIFI_SOFTAP_SUPPORT 1");
+            }
+        }
+    }
+    if softap_support {
+        println!("cargo:rustc-cfg=openmac_softap_support");
+    }
 
     let wrapper = out_dir.join("wifi_wrapper.h");
     fs::write(
