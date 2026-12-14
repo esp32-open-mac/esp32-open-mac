@@ -2,6 +2,13 @@
 
 use core::cell::UnsafeCell;
 
+pub const QUEUE_TYPE_BASE: u8 = 0;
+pub const QUEUE_TYPE_MUTEX: u8 = 1;
+pub const QUEUE_TYPE_BINARY_SEMAPHORE: u8 = 3;
+pub const QUEUE_SEND_TO_BACK: i32 = 0;
+pub const PD_FALSE: i32 = 0;
+pub const PD_TRUE: i32 = 1;
+
 /// Layout-compatible with ESP-IDF `portMUX_TYPE` (`spinlock_t`: `{ owner: u32, count: u32 }`).
 #[repr(C)]
 pub struct Spinlock {

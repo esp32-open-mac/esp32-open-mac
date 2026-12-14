@@ -1,10 +1,14 @@
 #![cfg_attr(all(not(test), any(target_arch = "xtensa", target_os = "none")), no_std)]
 
+extern crate openmac_crypto;
+extern crate openmac_idf_sys;
+
 pub mod ampdu;
 pub mod ap;
 pub mod crypto;
 pub mod ffi;
 pub mod frame;
+pub mod interface;
 pub mod mesh_fwd;
 pub mod mesh_hwmp;
 pub mod mesh_node;

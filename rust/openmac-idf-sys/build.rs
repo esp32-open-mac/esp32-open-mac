@@ -56,11 +56,100 @@ fn generate_sdkconfig_rs(out_dir: &Path) {
     let mut ints: BTreeMap<String, i64> = BTreeMap::new();
     let mut strs: BTreeMap<String, String> = BTreeMap::new();
 
+    const DEFAULT_BOOLS: &[(&str, bool)] = &[
+        ("CONFIG_BT_ENABLED", false),
+        ("CONFIG_ESP_COEX_SW_COEXIST_ENABLE", false),
+        ("CONFIG_ESP_PHY_CALIBRATION_AND_DATA_STORAGE", false),
+        ("CONFIG_ESP_PHY_DEFAULT_INIT_IF_INVALID", false),
+        ("CONFIG_ESP_PHY_DISABLE_PLL_TRACK", false),
+        ("CONFIG_ESP_PHY_ENABLED", true),
+        ("CONFIG_ESP_PHY_ENABLE_USB", false),
+        ("CONFIG_ESP_PHY_IMPROVE_RX_11B", false),
+        ("CONFIG_ESP_PHY_INIT_DATA_ERROR", false),
+        ("CONFIG_ESP_PHY_INIT_DATA_IN_PARTITION", false),
+        ("CONFIG_ESP_PHY_MULTIPLE_INIT_DATA_BIN", false),
+        ("CONFIG_ESP_PHY_PLL_TRACK_DEBUG", false),
+        ("CONFIG_ESP_PHY_RECORD_USED_TIME", false),
+        ("CONFIG_ESP_PHY_REDUCE_TX_POWER", false),
+        ("CONFIG_ESP_WIFI_ENABLED", true),
+        ("CONFIG_ESP_WIFI_SOFTAP_SUPPORT", true),
+        ("CONFIG_ESP_WIFI_NVS_ENABLED", false),
+        ("CONFIG_ESP_WIFI_ENHANCED_LIGHT_SLEEP", false),
+        ("CONFIG_FREERTOS_USE_TICKLESS_IDLE", false),
+        ("CONFIG_IEEE802154_ENABLED", false),
+        ("CONFIG_LWIP_DHCPS", true),
+        ("CONFIG_MAC_BB_PD", false),
+        ("CONFIG_OPENMAC_AMPDU_ENABLE", true),
+        ("CONFIG_OPENMAC_AP_AUTH_WPA2", false),
+        ("CONFIG_OPENMAC_BENCH_CLI", false),
+        ("CONFIG_OPENMAC_COEX_BLE_SELF_TEST", false),
+        ("CONFIG_OPENMAC_COEX_PREFER_BT", false),
+        ("CONFIG_OPENMAC_COEX_PREFER_WIFI", false),
+        ("CONFIG_OPENMAC_COEX_PTI_ENABLE", false),
+        ("CONFIG_OPENMAC_HT40_ENABLE", false),
+        ("CONFIG_OPENMAC_HT_ENABLE", true),
+        ("CONFIG_OPENMAC_HW_CRYPTO_ENABLE", true),
+        ("CONFIG_OPENMAC_MESH_DHCP", true),
+        ("CONFIG_OPENMAC_MESH_GATEWAY", false),
+        ("CONFIG_OPENMAC_MESH_H2E", true),
+        ("CONFIG_OPENMAC_MESH_PMF_ENABLE", true),
+        ("CONFIG_OPENMAC_MESH_ROOT_MODE", false),
+        ("CONFIG_OPENMAC_MESH_SAE_ENABLE", true),
+        ("CONFIG_OPENMAC_MESH_STATIC_IP", false),
+        ("CONFIG_OPENMAC_MODE_AP", false),
+        ("CONFIG_OPENMAC_MODE_APSTA", false),
+        ("CONFIG_OPENMAC_MODE_MESH", true),
+        ("CONFIG_OPENMAC_MODE_STA", false),
+        ("CONFIG_OPENMAC_OTA_ENABLE", true),
+        ("CONFIG_OPENMAC_STA_AUTH_OPEN", false),
+        ("CONFIG_OPENMAC_STA_AUTH_WPA2", false),
+        ("CONFIG_OPENMAC_STA_AUTH_WPA3", false),
+        ("CONFIG_OPENMAC_STA_AUTO_CONNECT", false),
+        ("CONFIG_SOC_TEMP_SENSOR_SUPPORTED", false),
+    ];
+    const DEFAULT_INTS: &[(&str, i64)] = &[
+        ("CONFIG_ESP_PHY_CALIBRATION_MODE", 0),
+        ("CONFIG_ESP_PHY_MAX_WIFI_TX_POWER", 20),
+        ("CONFIG_ESP_PHY_PLL_TRACK_PERIOD_MS", 1000),
+        ("CONFIG_OPENMAC_MESH_BEACON_INTERVAL_TU", 100),
+        ("CONFIG_OPENMAC_MESH_CHANNEL", 1),
+        ("CONFIG_OPENMAC_MESH_PING_COUNT", 0),
+        ("CONFIG_OPENMAC_MESH_PING_INTERVAL_MS", 1000),
+        ("CONFIG_OPENMAC_OTA_CONFIRM_DELAY_S", 8),
+        ("CONFIG_OPENMAC_OTA_PORT", 8080),
+    ];
+    const DEFAULT_STRS: &[(&str, &str)] = &[
+        ("CONFIG_OPENMAC_AP_PASSPHRASE", "\"\""),
+        ("CONFIG_OPENMAC_AP_SSID", "\"openmac-ap\""),
+        ("CONFIG_OPENMAC_MESH_ID", "\"openmac-mesh\""),
+        ("CONFIG_OPENMAC_MESH_IP", "\"192.168.10.2\""),
+        ("CONFIG_OPENMAC_MESH_NETMASK", "\"255.255.255.0\""),
+        ("CONFIG_OPENMAC_MESH_PASSPHRASE", "\"openmac-test-mesh\""),
+        ("CONFIG_OPENMAC_MESH_PING_TARGET", "\"\""),
+        ("CONFIG_OPENMAC_OTA_TOKEN", "\"\""),
+        ("CONFIG_OPENMAC_STA_PASSPHRASE", "\"\""),
+        ("CONFIG_OPENMAC_STA_SSID", "\"\""),
+    ];
+
+    for &(k, v) in DEFAULT_BOOLS {
+        bools.insert(k.to_string(), v);
+    }
+    for &(k, v) in DEFAULT_INTS {
+        ints.insert(k.to_string(), v);
+    }
+    for &(k, v) in DEFAULT_STRS {
+        strs.insert(k.to_string(), v.to_string());
+    }
+
     if let Ok(config_dir) = env::var("OPENMAC_CONFIG_DIR") {
         if !config_dir.is_empty() {
             let sdkconfig_h = Path::new(&config_dir).join("sdkconfig.h");
             if sdkconfig_h.exists() {
                 println!("cargo:rerun-if-changed={}", sdkconfig_h.display());
+                // Reset all default bools to false before applying actual sdkconfig.h defines
+                for v in bools.values_mut() {
+                    *v = false;
+                }
                 if let Ok(text) = fs::read_to_string(&sdkconfig_h) {
                     for line in text.lines() {
                         let line = line.trim();
@@ -85,13 +174,16 @@ fn generate_sdkconfig_rs(out_dir: &Path) {
                             .or_else(|| val.strip_prefix("0X"))
                         {
                             if let Ok(n) = i64::from_str_radix(hex.trim_end_matches(['u', 'U', 'l', 'L']), 16) {
-                                ints.insert(name.to_string(), n);
+                                if !bools.contains_key(name) {
+                                    ints.insert(name.to_string(), n);
+                                }
                             }
                         } else if let Ok(n) = val.trim_end_matches(['u', 'U', 'l', 'L']).parse::<i64>() {
-                            if n == 1 {
-                                bools.insert(name.to_string(), true);
+                            if bools.contains_key(name) {
+                                bools.insert(name.to_string(), n != 0);
+                            } else {
+                                ints.insert(name.to_string(), n);
                             }
-                            ints.insert(name.to_string(), n);
                         }
                     }
                 }
@@ -100,16 +192,18 @@ fn generate_sdkconfig_rs(out_dir: &Path) {
     }
 
     let mut out = String::from("// Auto-generated from sdkconfig.h by openmac-idf-sys/build.rs\n");
+    for (k, v) in &bools {
+        out.push_str(&format!("pub const {k}: bool = {v};\n"));
+    }
     for (k, v) in &ints {
-        out.push_str(&format!("pub const {k}: i64 = {v};\n"));
+        if !bools.contains_key(k) {
+            out.push_str(&format!("pub const {k}: i64 = {v};\n"));
+        }
     }
     for (k, v) in &strs {
-        out.push_str(&format!("pub const {k}: &str = {v};\n"));
-    }
-    for k in bools.keys() {
-        let lower = k.to_ascii_lowercase();
-        println!("cargo:rustc-check-cfg=cfg(openmac_{lower})");
-        println!("cargo:rustc-cfg=openmac_{lower}");
+        if !bools.contains_key(k) && !ints.contains_key(k) {
+            out.push_str(&format!("pub const {k}: &str = {v};\n"));
+        }
     }
 
     fs::write(out_dir.join("sdkconfig.rs"), out).expect("Failed to write sdkconfig.rs");
@@ -139,9 +233,11 @@ fn generate_idf_bindings(target: &str, inc_file: &Path, out_dir: &Path) {
         .header(wrapper.to_str().unwrap())
         .use_core()
         .ctypes_prefix("core::ffi")
-        .allowlist_function(r"(esp_timer_.*|esp_log_write|esp_rom_delay_us|ets_delay_us|heap_caps_.*|xPortEnterCriticalTimeout|vPortExitCritical|xPortInIsrContext|xTaskCreatePinnedToCore|vTaskDelay|vTaskDelete|xTaskGetTickCount|xQueueGenericCreate|xQueueGenericSend|xQueueGenericSendFromISR|xQueueReceive|xQueueSemaphoreTake)")
+        .generate_comments(false)
+        .layout_tests(false)
+        .allowlist_function(r"(esp_timer_.*|esp_log_write|esp_rom_delay_us|ets_delay_us|heap_caps_.*|xPortEnterCriticalTimeout|vPortExitCritical|xPortInIsrContext|xTaskCreatePinnedToCore|vTaskDelay|vTaskDelete|xTaskGetTickCount|xQueueGenericCreate|xQueueGenericSend|xQueueGenericSendFromISR|xQueueReceive|xQueueSemaphoreTake|uxQueueMessagesWaiting|uxQueueSpacesAvailable|vPortYield)")
         .allowlist_type(r"(esp_err_t|esp_log_level_t|portMUX_TYPE|spinlock_t|TaskHandle_t|QueueHandle_t|SemaphoreHandle_t|BaseType_t|UBaseType_t|TickType_t)")
-        .allowlist_var(r"(ESP_OK|ESP_FAIL|ESP_ERR_.*|MALLOC_CAP_.*|portTICK_PERIOD_MS|configTICK_RATE_HZ|pdTRUE|pdFALSE)");
+        .allowlist_var(r"(ESP_OK|ESP_FAIL|ESP_ERR_.*|MALLOC_CAP_.*|portTICK_PERIOD_MS|configTICK_RATE_HZ|pdTRUE|pdFALSE|queueQUEUE_TYPE_BASE|queueSEND_TO_BACK)");
 
     if let Ok(config_dir) = env::var("OPENMAC_CONFIG_DIR") {
         if !config_dir.is_empty() {

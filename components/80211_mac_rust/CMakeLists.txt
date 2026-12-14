@@ -1,7 +1,6 @@
 idf_component_register(
-    SRCS "80211_mac_interface.c" "openmac_crypto_ffi.c"
     INCLUDE_DIRS "include" "."
-    PRIV_REQUIRES esp_timer esp_hw_support mbedtls
+    REQUIRES esp_timer esp_hw_support mbedtls freertos log heap
 )
 
 # Define the Rust target for the Xtensa and RISC-V architecture
@@ -31,7 +30,7 @@ if(DEFINED ENV{LIBCLANG_PATH} AND NOT "$ENV{LIBCLANG_PATH}" STREQUAL "")
     set(OPENMAC_LIBCLANG_ENV "LIBCLANG_PATH=$ENV{LIBCLANG_PATH}")
 endif()
 
-# Collect ESP-IDF include directories for openmac-idf-sys bindgen
+# Collect ESP-IDF include directories for openmac-idf-sys and openmac-crypto bindgen
 set(OPENMAC_IDF_INCLUDE_FILE "${CMAKE_CURRENT_BINARY_DIR}/idf_include_dirs.txt")
 set(_openmac_idf_inc_dirs "")
 foreach(_comp
@@ -84,7 +83,9 @@ ExternalProject_Add(
     BUILD_BYPRODUCTS "${RUST_STATIC_LIBRARY}"
 )
 
-add_prebuilt_library(rust_crate_lib "${RUST_STATIC_LIBRARY}" REQUIRES ${COMPONENT_NAME})
+add_prebuilt_library(rust_crate_lib "${RUST_STATIC_LIBRARY}"
+    REQUIRES freertos esp_timer esp_hw_support esp_system esp_rom mbedtls log heap newlib xtensa)
 
+add_dependencies(rust_crate_lib rust_crate_target)
 add_dependencies(${COMPONENT_LIB} rust_crate_target)
-target_link_libraries(${COMPONENT_LIB} PUBLIC rust_crate_lib)
+target_link_libraries(${COMPONENT_LIB} INTERFACE rust_crate_lib)

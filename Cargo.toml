@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "components/80211_mac_rust/rust_crate",
     "rust/openmac-idf-sys",
+    "rust/openmac-crypto",
     "rust/openmac-firmware",
 ]
 

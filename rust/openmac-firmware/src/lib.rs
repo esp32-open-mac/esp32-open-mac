@@ -1,7 +1,10 @@
 #![cfg_attr(all(not(test), any(target_arch = "xtensa", target_os = "none")), no_std)]
 
+pub use openmac_crypto;
 pub use openmac_idf_sys;
 pub use rust_crate;
+#[cfg(any(target_arch = "xtensa", target_os = "none"))]
+pub use rust_crate::interface::device as mac_interface;
 
 #[cfg(all(not(test), any(target_arch = "xtensa", target_os = "none")))]
 #[panic_handler]

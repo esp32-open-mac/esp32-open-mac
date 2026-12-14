@@ -7,6 +7,8 @@ edition = "2021"
 crate-type = ["rlib"]
 
 [dependencies]
+openmac-crypto = { path = "../../../rust/openmac-crypto" }
+openmac-idf-sys = { path = "../../../rust/openmac-idf-sys" }
 
 [features]
 default = []
@@ -14,4 +16,3 @@ standalone-panic = []
 
 [build-dependencies]
 bindgen = "0.69.4"
-cc = "1.1"
