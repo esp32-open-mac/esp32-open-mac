@@ -12,6 +12,7 @@ openmac-crypto = { path = "../openmac-crypto" }
 openmac-csi = { path = "../openmac-csi" }
 openmac-hal = { path = "../openmac-hal" }
 openmac-idf-sys = { path = "../openmac-idf-sys" }
+openmac-phy = { path = "../openmac-phy" }
 rust_crate = { path = "../../components/80211_mac_rust/rust_crate" }
 
 [features]

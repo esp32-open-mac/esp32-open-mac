@@ -84,7 +84,7 @@ ExternalProject_Add(
 )
 
 add_prebuilt_library(rust_crate_lib "${RUST_STATIC_LIBRARY}"
-    REQUIRES freertos esp_timer esp_hw_support esp_system esp_rom mbedtls log heap newlib xtensa lwip esp_wifi esp_phy)
+    REQUIRES freertos esp_timer esp_hw_support esp_system esp_rom mbedtls log heap newlib xtensa lwip esp_wifi nvs_flash esp_driver_gpio esp_driver_tsens efuse esp_pm esp_coex)
 
 add_dependencies(rust_crate_lib rust_crate_target)
 add_dependencies(${COMPONENT_LIB} rust_crate_target)
