@@ -136,6 +136,9 @@ jobs:
 
   firmware-build:
     runs-on: ubuntu-24.04
+    env:
+      # espup queries the GitHub API for the Xtensa Rust release and is rate limited when anonymous.
+      GITHUB_TOKEN: ${{ github.token }}
     permissions:
       contents: read
     strategy:
@@ -165,7 +168,8 @@ jobs:
             ~/.espressif
             ~/.rustup
             ~/.cargo/bin
-          key: idf-${{ env.ESP_IDF_VERSION }}-espup-v1
+            ~/export-esp.sh
+          key: idf-${{ env.ESP_IDF_VERSION }}-espup-v2
 
       - name: Install ESP-IDF and Xtensa +esp Rust toolchain
         if: steps.cache-idf-tools.outputs.cache-hit != 'true'
@@ -216,6 +220,9 @@ jobs:
 
   esphome-check:
     runs-on: ubuntu-24.04
+    env:
+      # espup queries the GitHub API for the Xtensa Rust release and is rate limited when anonymous.
+      GITHUB_TOKEN: ${{ github.token }}
     permissions:
       contents: read
     steps:
@@ -245,7 +252,8 @@ jobs:
             ~/.espressif
             ~/.rustup
             ~/.cargo/bin
-          key: idf-${{ env.ESP_IDF_VERSION }}-espup-v1
+            ~/export-esp.sh
+          key: idf-${{ env.ESP_IDF_VERSION }}-espup-v2
 
       - name: Install ESP-IDF and Xtensa +esp Rust toolchain
         if: steps.cache-idf-tools.outputs.cache-hit != 'true'
